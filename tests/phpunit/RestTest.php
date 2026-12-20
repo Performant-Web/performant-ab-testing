@@ -7,6 +7,7 @@
 
 namespace Performant\AbTesting\Tests;
 
+use Performant\AbTesting\Counts;
 use Performant\AbTesting\Lifecycle;
 use Performant\AbTesting\Tests;
 use WP_REST_Request;
@@ -318,5 +319,129 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $this->get_for( null )->get_status() );
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->get_for( $post )->get_status() );
+	}
+
+	private function entries(): array {
+		return \Performant\AbTesting\Core\Events::last( 50 );
+	}
+
+	public function test_start_and_end_purge_once_and_log_one_entry_each(): void {
+		$id     = $this->draft();
+		$seen   = $this->watch_purges();
+		$before = count( $this->entries() );
+		$purges = count( $this->purge_entries() );
+		$this->send( 'POST', "/tests/{$id}/start" );
+		$this->assertCount( 1, $seen );
+		$this->assertCount( $before + 1, $this->entries() );
+		$this->send( 'POST', "/tests/{$id}/end" );
+		$this->assertCount( 2, $seen );
+		$this->assertCount( $before + 2, $this->entries() );
+		$this->assertCount( $purges, $this->purge_entries() );
+	}
+
+	private function seed_counts( int $id ): void {
+		foreach ( array(
+			'view_a' => 1240,
+			'conv_a' => 130,
+			'view_b' => 1198,
+			'conv_b' => 150,
+		) as $metric => $n ) {
+			global $wpdb;
+			$wpdb->query( $wpdb->prepare( 'INSERT INTO `' . Lifecycle::counts_table() . '` (test_id, metric, n) VALUES (%d, %s, %d)', $id, $metric, $n ) ); // phpcs:ignore WordPress.DB
+		}
+	}
+
+	public function test_get_gives_counts_and_no_rate_or_verdict_while_running(): void {
+		$id = $this->draft();
+		$this->send( 'POST', "/tests/{$id}/start" );
+		$this->seed_counts( $id );
+		$response = $this->send( 'GET', "/tests/{$id}" );
+		$data     = $response->get_data();
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 1240, $data['counts']['view_a'] );
+		$this->assertSame( 130, $data['counts']['conv_a'] );
+		$this->assertSame( 1198, $data['counts']['view_b'] );
+		$this->assertSame( 150, $data['counts']['conv_b'] );
+		$this->assertNull( $data['result_text'] );
+		$json = wp_json_encode( $data );
+		$this->assertStringNotContainsString( '%', $json );
+		foreach ( array( 'winner', 'better', 'leading' ) as $word ) {
+			$this->assertStringNotContainsStringIgnoringCase( $word, $json );
+		}
+	}
+
+	public function test_get_gives_result_text_after_end_and_404_for_none(): void {
+		$id = $this->draft();
+		$this->send( 'POST', "/tests/{$id}/start" );
+		$this->seed_counts( $id );
+		$this->send( 'POST', "/tests/{$id}/end" );
+		$data = $this->send( 'GET', "/tests/{$id}" )->get_data();
+		$this->assertStringContainsString( 'A: 1,240 views, B: 1,198, of ' . number_format_i18n( $data['planned'] ) . ' each', $data['result_text'] );
+		$this->assertStringNotContainsString( '%', wp_json_encode( $data['counts'] ) );
+		$this->assertSame( 404, $this->send( 'GET', '/tests/999999' )->get_status() );
+	}
+
+	public function test_show_reset_and_delete_answer_and_refuse_as_specified(): void {
+		$id = $this->draft();
+		$this->assertSame( 409, $this->send( 'POST', "/tests/{$id}/show", array( 'version' => 'b' ) )->get_status() );
+		$this->assertSame( 'perfab_not_started', $this->send( 'POST', "/tests/{$id}/show", array( 'version' => 'b' ) )->get_data()['code'] );
+		$this->send( 'POST', "/tests/{$id}/start" );
+		foreach ( array( 'POST /show', 'POST /reset', 'DELETE ' ) as $call ) {
+			list( $method, $suffix ) = explode( ' ', $call );
+			$r                       = $this->send( $method, "/tests/{$id}{$suffix}", array( 'version' => 'b' ) );
+			$this->assertSame( 409, $r->get_status() );
+			$this->assertSame( 'perfab_running', $r->get_data()['code'] );
+		}
+		$this->send( 'POST', "/tests/{$id}/end" );
+		$this->assertSame( 400, $this->send( 'POST', "/tests/{$id}/show", array( 'version' => 'c' ) )->get_status() );
+		$shown = $this->send( 'POST', "/tests/{$id}/show", array( 'version' => 'b' ) );
+		$this->assertSame( 200, $shown->get_status() );
+		$this->assertSame( 'b', $shown->get_data()['shown'] );
+		$reset = $this->send( 'POST', "/tests/{$id}/reset" );
+		$this->assertSame( 200, $reset->get_status() );
+		$this->assertSame( 'draft', $reset->get_data()['status'] );
+		$deleted = $this->send( 'DELETE', "/tests/{$id}" );
+		$this->assertSame( 200, $deleted->get_status() );
+		$expected = array(
+			'deleted' => true,
+			'id'      => $id,
+		);
+		$this->assertSame( $expected, $deleted->get_data() );
+		$this->assertNull( Tests::get( $id ) );
+	}
+
+	public function test_new_routes_answer_404_and_check_the_capability(): void {
+		foreach ( array( 'POST /show', 'POST /reset', 'POST /stale', 'DELETE ' ) as $call ) {
+			list( $method, $suffix ) = explode( ' ', $call );
+			$this->assertSame( 404, $this->send( $method, "/tests/999999{$suffix}", array( 'version' => 'a' ) )->get_status() );
+		}
+		$id = $this->draft();
+		foreach ( array( 0, self::factory()->user->create( array( 'role' => 'subscriber' ) ) ) as $user ) {
+			wp_set_current_user( $user );
+			foreach ( array( 'GET ', 'POST /show', 'POST /reset', 'POST /stale', 'DELETE ' ) as $call ) {
+				list( $method, $suffix ) = explode( ' ', $call );
+				$status                  = $this->send( $method, "/tests/{$id}{$suffix}", array( 'version' => 'a' ) )->get_status();
+				$this->assertSame( $user ? 403 : 401, $status );
+			}
+		}
+		$this->assertNotNull( Tests::get( $id ) );
+	}
+
+	public function test_stale_clears_only_that_test(): void {
+		Counts::add( 3, 'stale' );
+		Counts::add( 7, 'stale' );
+		$id = $this->draft();
+		Counts::add( $id, 'stale' );
+		$seen     = $this->watch_purges();
+		$response = $this->send( 'POST', "/tests/{$id}/stale" );
+		$this->assertSame( 200, $response->get_status() );
+		$expected = array(
+			'id'    => $id,
+			'stale' => 0,
+		);
+		$this->assertSame( $expected, $response->get_data() );
+		$this->assertSame( 0, Counts::for_test( $id )['stale'] );
+		$this->assertSame( 1, Counts::for_test( 7 )['stale'] );
+		$this->assertCount( 0, $seen );
 	}
 }

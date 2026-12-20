@@ -130,6 +130,27 @@ class CountsTest extends WP_UnitTestCase {
 		$this->assertSame( 1, Counts::for_test( 7 )['view_a'] );
 	}
 
+	public function test_clear_stale_zeroes_one_test_in_one_query() {
+		$stale = array(
+			3 => 3,
+			7 => 2,
+		);
+		foreach ( $stale as $id => $n ) {
+			for ( $i = 0; $i < $n; $i++ ) {
+				Counts::add( $id, 'stale' );
+			}
+		}
+		Counts::add( 3, 'view_a' );
+
+		$before = $this->queries();
+		$this->assertTrue( Counts::clear_stale( 3 ) );
+		$this->assertSame( 1, $this->queries() - $before );
+
+		$this->assertSame( 0, Counts::for_test( 3 )['stale'] );
+		$this->assertSame( 1, Counts::for_test( 3 )['view_a'] );
+		$this->assertSame( 2, Counts::for_test( 7 )['stale'] );
+	}
+
 	public function test_reads_return_an_error_when_the_table_is_missing() {
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE `' . Lifecycle::counts_table() . '`' ); // phpcs:ignore WordPress.DB
