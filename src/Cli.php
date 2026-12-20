@@ -107,6 +107,187 @@ final class Cli {
 	}
 
 	/**
+	 * Starts a draft test.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : The test id.
+	 *
+	 * @param array<int,string> $args Positional arguments.
+	 */
+	public function start( array $args ): void {
+		$this->run( 'start', $args );
+	}
+
+	/**
+	 * Ends a running test.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : The test id.
+	 *
+	 * @param array<int,string> $args Positional arguments.
+	 */
+	public function end( array $args ): void {
+		$this->run( 'end', $args );
+	}
+
+	/**
+	 * Shows one version to everyone after the test.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : The test id.
+	 *
+	 * <version>
+	 * : a or b.
+	 *
+	 * @param array<int,string> $args Positional arguments.
+	 */
+	public function show( array $args ): void {
+		$this->run( 'show', $args );
+	}
+
+	/**
+	 * Deletes the counts and returns the test to draft.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : The test id.
+	 *
+	 * @param array<int,string> $args Positional arguments.
+	 */
+	public function reset( array $args ): void {
+		$this->run( 'reset', $args );
+	}
+
+	/**
+	 * Deletes a test and its counts.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : The test id.
+	 *
+	 * [--yes]
+	 * : Required. Confirms the delete.
+	 *
+	 * @param array<int,string>    $args       Positional arguments.
+	 * @param array<string,string> $assoc_args Options.
+	 */
+	public function delete( array $args, array $assoc_args = array() ): void {
+		$this->run( 'delete', $args, $assoc_args );
+	}
+
+	/**
+	 * Runs the check of running tests now.
+	 */
+	public function check(): void {
+		Lifecycle::ensure();
+		$done = self::run_check();
+		if ( is_wp_error( $done ) ) {
+			self::fail( $done );
+			return;
+		}
+		\WP_CLI::success( 'The check ran.' );
+	}
+
+	/**
+	 * Read the arguments, act, print.
+	 *
+	 * @param string               $action     start, end, show, reset or delete.
+	 * @param array<int,string>    $args       Positional arguments.
+	 * @param array<string,string> $assoc_args Options.
+	 */
+	private function run( string $action, array $args, array $assoc_args = array() ): void {
+		Lifecycle::ensure();
+		$raw  = (string) ( $args[0] ?? '' );
+		$id   = ctype_digit( $raw ) ? (int) $raw : 0;
+		$done = self::act(
+			$action,
+			$id,
+			array(
+				'version' => (string) ( $args[1] ?? '' ),
+				'yes'     => isset( $assoc_args['yes'] ),
+			)
+		);
+		if ( is_wp_error( $done ) ) {
+			self::fail( $done );
+			return;
+		}
+		\WP_CLI::success( self::done_text( $action, $id, (string) ( $args[1] ?? '' ) ) );
+	}
+
+	/**
+	 * Do one action, as the REST route does.
+	 *
+	 * @param string              $action start, end, show, reset or delete.
+	 * @param int                 $id     The test id.
+	 * @param array<string,mixed> $args   version (show), yes (delete).
+	 * @return true|WP_Error
+	 */
+	public static function act( string $action, int $id, array $args = array() ): bool|WP_Error {
+		if ( $id < 1 ) {
+			return new WP_Error( 'perfab_not_found', __( 'Test not found.', 'performant-ab-testing' ) );
+		}
+		switch ( $action ) {
+			case 'start':
+				return Transitions::start( $id );
+			case 'end':
+				return Transitions::end( $id );
+			case 'show':
+				return Transitions::show( $id, (string) ( $args['version'] ?? '' ) );
+			case 'reset':
+				return Transitions::reset( $id );
+			case 'delete':
+				if ( empty( $args['yes'] ) ) {
+					/* translators: %d: test id */
+					return new WP_Error( 'perfab_needs_yes', sprintf( __( 'Add --yes to delete test %d.', 'performant-ab-testing' ), $id ) );
+				}
+				return Transitions::delete( $id );
+		}
+		return self::refused( 'Unknown action.' );
+	}
+
+	/**
+	 * The check of F5, with the messages of F8.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function run_check(): bool|WP_Error {
+		$done = Jobs::check();
+		if ( ! is_wp_error( $done ) ) {
+			return true;
+		}
+		if ( 'perfab_check_busy' === $done->get_error_code() ) {
+			return new WP_Error( 'perfab_check_busy', __( 'A check is already running. Try again in a minute.', 'performant-ab-testing' ) );
+		}
+		/* translators: %s: the database error */
+		return new WP_Error( $done->get_error_code(), sprintf( __( 'The automatic check failed: %s', 'performant-ab-testing' ), $done->get_error_message() ) );
+	}
+
+	/**
+	 * The success line of an action.
+	 *
+	 * @param string $action  The action.
+	 * @param int    $id      The test id.
+	 * @param string $version The version for show.
+	 */
+	private static function done_text( string $action, int $id, string $version ): string {
+		return match ( $action ) {
+			'start' => sprintf( 'Test %d is running.', $id ),
+			'end' => sprintf( 'Test %d ended.', $id ),
+			'show' => sprintf( 'Test %d now shows version %s to everyone.', $id, strtoupper( $version ) ),
+			'reset' => sprintf( 'Test %d is a draft again. Its counts were deleted.', $id ),
+			default => sprintf( 'Test %d was deleted.', $id ),
+		};
+	}
+
+	/**
 	 * The rows of `list`: every test, newest first, with its counts.
 	 *
 	 * @param string $status A status slug, or '' for all.
@@ -165,7 +346,7 @@ final class Cli {
 	 * @param WP_Error $error The error.
 	 */
 	public static function exit_code( WP_Error $error ): int {
-		return in_array( $error->get_error_code(), array( 'perfab_not_found', 'perfab_refused' ), true ) ? 2 : 1;
+		return in_array( $error->get_error_code(), array( 'perfab_not_found', 'perfab_refused', 'perfab_bad_version' ), true ) ? 2 : 1;
 	}
 
 	/**
