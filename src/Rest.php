@@ -70,6 +70,17 @@ final class Rest {
 		);
 		self::route( '/tests/(?P<id>\d+)/reset', WP_REST_Server::CREATABLE, array( self::class, 'reset' ) );
 		self::route( '/tests/(?P<id>\d+)/stale', WP_REST_Server::CREATABLE, array( self::class, 'stale' ) );
+		self::route(
+			'/settings',
+			WP_REST_Server::CREATABLE,
+			array( self::class, 'settings' ),
+			array(
+				'keep_data' => array(
+					'type'     => 'boolean',
+					'required' => true,
+				),
+			)
+		);
 	}
 
 	/**
@@ -316,6 +327,17 @@ final class Rest {
 			),
 			200
 		);
+	}
+
+	/**
+	 * POST /settings: "Keep data when the plugin is deleted" (F8). Not autoloaded (CORE C2).
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function settings( WP_REST_Request $request ): WP_REST_Response {
+		$keep = (bool) $request['keep_data'];
+		update_option( 'perfab_keep_data', $keep ? 1 : 0, false );
+		return new WP_REST_Response( array( 'keep_data' => $keep ), 200 );
 	}
 
 	/**
