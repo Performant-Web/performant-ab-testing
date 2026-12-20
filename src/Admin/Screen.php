@@ -25,6 +25,31 @@ final class Screen {
 	 */
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+	}
+
+	/**
+	 * Load admin.js on our screen only.
+	 *
+	 * @param string $hook The admin page's hook suffix.
+	 */
+	public static function enqueue( string $hook ): void {
+		if ( 'tools_page_' . self::SLUG !== $hook ) {
+			return;
+		}
+		wp_enqueue_script( 'perfab-admin', plugins_url( 'assets/admin.js', PERFAB_FILE ), array(), PERFAB_VERSION, true );
+		wp_add_inline_script(
+			'perfab-admin',
+			'window.perfabAdmin = ' . wp_json_encode(
+				array(
+					'root'    => rest_url( 'performant-ab/v1/' ),
+					'nonce'   => wp_create_nonce( 'wp_rest' ),
+					'editUrl' => self::url( array( 'action' => 'edit' ) ) . '&test=',
+					'failed'  => __( 'The test could not be saved. Try again.', 'performant-ab-testing' ),
+				)
+			) . ';',
+			'before'
+		);
 	}
 
 	/**
@@ -62,6 +87,17 @@ final class Screen {
 	 */
 	public static function render(): void {
 		Lifecycle::ensure();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Choosing a view; nothing is changed.
+		$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
+		if ( 'new' === $action ) {
+			Editor::new_view();
+			return;
+		}
+		if ( 'edit' === $action ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			Editor::edit_view( isset( $_GET['test'] ) ? absint( wp_unslash( $_GET['test'] ) ) : 0 );
+			return;
+		}
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Reading a filter and a page number; nothing is changed.
 		$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';
 		$paged  = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
@@ -103,7 +139,7 @@ final class Screen {
 	 *
 	 * @param array<string,string|int> $args Query arguments to add.
 	 */
-	private static function url( array $args = array() ): string {
+	public static function url( array $args = array() ): string {
 		return add_query_arg( array_merge( array( 'page' => self::SLUG ), $args ), admin_url( 'tools.php' ) );
 	}
 

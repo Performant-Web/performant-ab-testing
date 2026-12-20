@@ -1,0 +1,136 @@
+/* The test form on Tools → A/B Tests: sends it to the REST routes (SPEC F8). Plain JavaScript, no build step. */
+( function () {
+	'use strict';
+	var config = window.perfabAdmin;
+	var form = document.getElementById( 'perfab-form' );
+	if ( ! config || ! form ) {
+		return;
+	}
+	var fields = [ 'name', 'page', 'goal', 'goal_target', 'rate', 'lift' ];
+
+	function field( name ) {
+		return form.elements[ name ];
+	}
+
+	function toggleTarget() {
+		var row = document.getElementById( 'perfab-goal-target-row' );
+		var chosen = form.querySelector( 'input[name="goal"]:checked' );
+		row.hidden = ! chosen || 'link' !== chosen.value;
+	}
+
+	function clearErrors() {
+		var old = form.parentNode.querySelectorAll( '.perfab-error, .perfab-notice' );
+		Array.prototype.forEach.call( old, function ( node ) {
+			node.parentNode.removeChild( node );
+		} );
+		fields.forEach( function ( name ) {
+			var input = field( name );
+			var items = input && input.length && ! input.tagName ? Array.prototype.slice.call( input ) : [ input ];
+			items.forEach( function ( el ) {
+				if ( el ) {
+					el.removeAttribute( 'aria-invalid' );
+					el.removeAttribute( 'aria-describedby' );
+				}
+			} );
+		} );
+	}
+
+	function showFieldError( name, text ) {
+		var input = field( name );
+		var items = input && input.length && ! input.tagName ? Array.prototype.slice.call( input ) : [ input ];
+		var message = document.createElement( 'p' );
+		message.className = 'perfab-error';
+		message.id = 'perfab-error-' + name;
+		message.style.color = '#b32d2e';
+		message.textContent = text;
+		items[ 0 ].closest( 'td' ).appendChild( message );
+		items.forEach( function ( el ) {
+			el.setAttribute( 'aria-invalid', 'true' );
+			el.setAttribute( 'aria-describedby', message.id );
+		} );
+		return items[ 0 ];
+	}
+
+	function showNotice( text ) {
+		var notice = document.createElement( 'div' );
+		notice.className = 'notice notice-error perfab-notice';
+		var p = document.createElement( 'p' );
+		p.textContent = text;
+		notice.appendChild( p );
+		form.parentNode.insertBefore( notice, form );
+	}
+
+	function body() {
+		var data = {};
+		fields.forEach( function ( name ) {
+			if ( 'goal' === name ) {
+				var chosen = form.querySelector( 'input[name="goal"]:checked' );
+				data.goal = chosen ? chosen.value : '';
+			} else {
+				data[ name ] = field( name ).value;
+			}
+		} );
+		return data;
+	}
+
+	function fail( response, data ) {
+		if ( 400 === response.status && data && 'perfab_invalid' === data.code && data.data && data.data.fields ) {
+			var first = null;
+			Object.keys( data.data.fields ).forEach( function ( name ) {
+				if ( -1 === fields.indexOf( name ) ) {
+					return;
+				}
+				var el = showFieldError( name, data.data.fields[ name ] );
+				first = first || el;
+			} );
+			if ( first ) {
+				first.focus();
+				return;
+			}
+		}
+		showNotice( ( data && data.message ) || config.failed );
+	}
+
+	form.addEventListener( 'submit', function ( event ) {
+		event.preventDefault();
+		clearErrors();
+		var testId = form.getAttribute( 'data-test' );
+		var path = testId ? 'tests/' + testId : 'tests';
+		fetch( config.root + path, {
+			method: testId ? 'PUT' : 'POST',
+			headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+			credentials: 'same-origin',
+			body: JSON.stringify( body() )
+		} )
+			.then( function ( response ) {
+				return response.json().then(
+					function ( data ) {
+						return { response: response, data: data };
+					},
+					function () {
+						return { response: response, data: null };
+					}
+				);
+			} )
+			.then( function ( result ) {
+				if ( result.response.ok && result.data && result.data.id ) {
+					window.location.href = config.editUrl + result.data.id;
+					return;
+				}
+				fail( result.response, result.data );
+			} )
+			.catch( function () {
+				showNotice( config.failed );
+			} );
+	} );
+
+	Array.prototype.forEach.call( form.querySelectorAll( 'input[name="goal"]' ), function ( radio ) {
+		radio.addEventListener( 'change', toggleTarget );
+	} );
+	Array.prototype.forEach.call( document.querySelectorAll( '.perfab-copy' ), function ( input ) {
+		input.addEventListener( 'focus', function () {
+			input.select();
+		} );
+	} );
+	toggleTarget();
+}() );
