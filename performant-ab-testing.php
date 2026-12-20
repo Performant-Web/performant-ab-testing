@@ -36,4 +36,5 @@ require_once __DIR__ . '/src/Autoloader.php';
 Performant\AbTesting\Autoloader::register( __DIR__ . '/src' );
 
 register_activation_hook( PERFAB_FILE, array( 'Performant\\AbTesting\\Lifecycle', 'activate' ) );
+register_deactivation_hook( PERFAB_FILE, array( 'Performant\\AbTesting\\Lifecycle', 'deactivate' ) );
 add_action( 'plugins_loaded', array( Performant\AbTesting\Plugin::class, 'boot' ) );

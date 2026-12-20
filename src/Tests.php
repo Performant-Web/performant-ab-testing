@@ -245,6 +245,16 @@ final class Tests {
 	}
 
 	/**
+	 * Whether any test is running: one query.
+	 */
+	public static function has_running(): bool {
+		global $wpdb;
+		$table = Lifecycle::tests_table();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Our own table name.
+		return null !== $wpdb->get_var( "SELECT 1 FROM `{$table}` WHERE status = 'running' LIMIT 1" );
+	}
+
+	/**
 	 * The tests of one post, oldest first.
 	 *
 	 * @param int $post_id The post id.
