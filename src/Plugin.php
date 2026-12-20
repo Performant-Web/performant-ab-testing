@@ -30,6 +30,7 @@ final class Plugin {
 
 		Lifecycle::register();
 		Rest::register();
+		Count\Route::register();
 		Front\Head::register();
 		if ( is_admin() ) {
 			Admin\Screen::register();

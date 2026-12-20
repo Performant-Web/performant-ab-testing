@@ -8,7 +8,8 @@ import { setPluginStatus } from '../utils/main-flow';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [ '/performant-ab/v1', '/performant-ab/v1/tests', '/performant-ab/v1/tests/(?P<id>\\d+)' ];
+const REST: string[] = [ '/performant-ab/v1', '/performant-ab/v1/tests', '/performant-ab/v1/tests/(?P<id>\\d+)', '/performant-ab/v1/count' ];
+// /count is the one declared public write (SPEC §13, F4): it takes anonymous POSTs and always answers 204.
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
 
@@ -58,5 +59,13 @@ test.describe( 'Org pain suite: our entry points', () => {
 		}
 		await sub.dispose();
 		await requestUtils.rest( { method: 'DELETE', path: `/wp/v2/users/${ user.id }`, params: { force: true, reassign: 1 } } );
+	} );
+
+	test( 'the public count route answers 204 to an anonymous request and changes no row', async ( { playwright, baseURL } ) => {
+		const anon = await playwright.request.newContext( { baseURL } );
+		const response = await anon.post( '/wp-json/performant-ab/v1/count', { headers: { 'Content-Type': 'text/plain' }, data: '{"t":999,"e":"view","v":"a"}' } );
+		expect( response.status() ).toBe( 204 );
+		expect( await response.text() ).toBe( '' );
+		await anon.dispose();
 	} );
 } );
