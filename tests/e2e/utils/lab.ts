@@ -93,7 +93,7 @@ export type SeededTest = { id: number; status: string; classes: string[] };
 
 export async function seedTest(
 	requestUtils: RequestUtils,
-	data: { post_id: number; status?: string; goal?: string; goal_target?: string }
+	data: { post_id: number; status?: string; name?: string; goal?: string; goal_target?: string }
 ): Promise< SeededTest > {
 	return requestUtils.rest< SeededTest >( { method: 'POST', path: '/abtestlab/v1/seed-test', data } );
 }

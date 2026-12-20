@@ -97,9 +97,14 @@ final class Screen {
 			Editor::new_view();
 			return;
 		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Choosing a test to show; nothing is changed.
+		$test = isset( $_GET['test'] ) ? absint( wp_unslash( $_GET['test'] ) ) : 0;
 		if ( 'edit' === $action ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			Editor::edit_view( isset( $_GET['test'] ) ? absint( wp_unslash( $_GET['test'] ) ) : 0 );
+			Editor::edit_view( $test );
+			return;
+		}
+		if ( 'view' === $action ) {
+			Report::view( $test );
 			return;
 		}
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Reading a filter and a page number; nothing is changed.
@@ -225,7 +230,7 @@ final class Screen {
 	}
 
 	/**
-	 * A row's actions: a draft has Edit, the previews and Start; a running test the previews and End.
+	 * A row's actions: a draft has Edit, the previews and Start; a running test View, the previews and End; any other View.
 	 *
 	 * @param array<string,mixed> $test The test.
 	 * @param \WP_Post|null       $post Its page.
@@ -233,6 +238,16 @@ final class Screen {
 	private static function actions( array $test, ?\WP_Post $post ): void {
 		$id      = (int) $test['id'];
 		$actions = array();
+		if ( 'draft' !== $test['status'] ) {
+			$view = self::url(
+				array(
+					'action' => 'view',
+					'test'   => $id,
+				)
+			);
+
+			$actions['view'] = '<a href="' . esc_url( $view ) . '">' . esc_html__( 'View', 'performant-ab-testing' ) . '</a>';
+		}
 		if ( 'draft' === $test['status'] && $post ) {
 			$edit = self::url(
 				array(
