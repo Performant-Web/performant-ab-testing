@@ -3,7 +3,63 @@
 	'use strict';
 	var config = window.perfabAdmin;
 	var form = document.getElementById( 'perfab-form' );
-	if ( ! config || ! form ) {
+	if ( ! config ) {
+		return;
+	}
+
+	function showError( text ) {
+		var wrap = document.querySelector( '.wrap.perfab' );
+		var old = wrap.querySelector( '.perfab-action-error' );
+		if ( old ) {
+			old.parentNode.removeChild( old );
+		}
+		var notice = document.createElement( 'div' );
+		notice.className = 'notice notice-error perfab-action-error';
+		var p = document.createElement( 'p' );
+		p.textContent = text;
+		notice.appendChild( p );
+		wrap.insertBefore( notice, wrap.firstChild );
+	}
+
+	// Start and End (SPEC F5, F8): one POST, then the list; an error stays on the screen.
+	document.addEventListener( 'click', function ( event ) {
+		var button = event.target.closest ? event.target.closest( '[data-perfab-action]' ) : null;
+		if ( ! button || button.disabled ) {
+			return;
+		}
+		var action = button.getAttribute( 'data-perfab-action' );
+		var id = button.getAttribute( 'data-perfab-id' );
+		button.disabled = true;
+		fetch( config.root + 'tests/' + id + '/' + action, {
+			method: 'POST',
+			headers: { 'X-WP-Nonce': config.nonce },
+			credentials: 'same-origin'
+		} )
+			.then( function ( response ) {
+				return response.json().then(
+					function ( data ) {
+						return { response: response, data: data };
+					},
+					function () {
+						return { response: response, data: null };
+					}
+				);
+			} )
+			.then( function ( result ) {
+				if ( result.response.ok ) {
+					window.location.href = 'start' === action ? config.listUrl + '&perfab_started=' + id : config.listUrl;
+					return;
+				}
+				button.disabled = false;
+				showError( ( result.data && result.data.message ) || config.failed );
+			} )
+			.catch( function () {
+				button.disabled = false;
+				showError( config.failed );
+			} );
+	} );
+
+	if ( ! form ) {
 		return;
 	}
 	var fields = [ 'name', 'page', 'goal', 'goal_target', 'rate', 'lift' ];

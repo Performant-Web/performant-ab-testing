@@ -187,4 +187,29 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '%', $text );
 		$this->assertDoesNotMatchRegularExpression( '/winner|leading/i', $text );
 	}
+
+	public function test_a_draft_row_has_start_and_a_running_row_has_end(): void {
+		$draft = $this->make( 0, 'Draft one' );
+		$out   = $this->output();
+		$this->assertStringContainsString( 'data-perfab-action="start" data-perfab-id="' . $draft . '"', $out );
+		$this->assertStringNotContainsString( 'data-perfab-action="end"', $out );
+
+		Tests::update_status( $draft, 'draft', 'running' );
+		$out = $this->output();
+		$this->assertStringContainsString( 'data-perfab-action="end" data-perfab-id="' . $draft . '"', $out );
+		$this->assertStringNotContainsString( 'data-perfab-action="start"', $out );
+		$this->assertStringNotContainsString( '>Edit<', $out );
+		$this->assertStringContainsString( 'Preview A', $out );
+	}
+
+	public function test_the_started_notice_shows_only_for_a_running_test(): void {
+		$text                   = 'Running. Open the page in a private window to see it. The first views appear here within a minute.';
+		$id                     = $this->make();
+		$_GET['perfab_started'] = (string) $id;
+		$this->assertStringNotContainsString( $text, $this->output() );
+		Tests::update_status( $id, 'draft', 'running' );
+		$this->assertStringContainsString( $text, $this->output() );
+		unset( $_GET['perfab_started'] );
+		$this->assertStringNotContainsString( $text, $this->output() );
+	}
 }
