@@ -255,6 +255,22 @@ final class Tests {
 	}
 
 	/**
+	 * Every running test, by id: the check's one read of them.
+	 *
+	 * @return array<int,array<string,mixed>>|WP_Error
+	 */
+	public static function running(): array|WP_Error {
+		global $wpdb;
+		$table = Lifecycle::tests_table();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Our own table name.
+		$rows = $wpdb->get_results( "SELECT * FROM `{$table}` WHERE status = 'running' ORDER BY id ASC", ARRAY_A );
+		if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
+			return new WP_Error( 'perfab_db_error', (string) $wpdb->last_error );
+		}
+		return array_map( array( self::class, 'typed' ), $rows );
+	}
+
+	/**
 	 * The tests of one post, oldest first.
 	 *
 	 * @param int $post_id The post id.

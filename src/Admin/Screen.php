@@ -8,6 +8,7 @@
 namespace Performant\AbTesting\Admin;
 
 use Performant\AbTesting\Counts;
+use Performant\AbTesting\Jobs;
 use Performant\AbTesting\Lifecycle;
 use Performant\AbTesting\Tests;
 
@@ -87,6 +88,8 @@ final class Screen {
 	 */
 	public static function render(): void {
 		Lifecycle::ensure();
+		// A busy lock or a database error changes nothing here: the list shows the table as it is.
+		Jobs::check();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Choosing a view; nothing is changed.
 		$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
 		if ( 'new' === $action ) {
