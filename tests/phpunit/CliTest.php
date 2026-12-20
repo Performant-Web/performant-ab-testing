@@ -158,4 +158,75 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertWPError( $error );
 		$this->assertSame( 1, Cli::exit_code( $error ) );
 	}
+
+	public function test_start_and_refusals(): void {
+		$id = $this->make();
+		$this->assertTrue( Cli::act( 'start', $id ) );
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
+		$error = Cli::act( 'start', $id );
+		$this->assertSame( 'perfab_not_draft', $error->get_error_code() );
+		$this->assertSame( 'Only a draft test can be started.', $error->get_error_message() );
+		$this->assertSame( 1, Cli::exit_code( $error ) );
+		$this->assertSame( 2, Cli::exit_code( Cli::act( 'start', 999 ) ) );
+		$this->assertSame( 2, Cli::exit_code( Cli::act( 'start', 0 ) ) );
+	}
+
+	public function test_end_show_reset_delete(): void {
+		$id = $this->make();
+		$this->assertSame( 'perfab_not_running', Cli::act( 'end', $id )->get_error_code() );
+		$this->assertSame( 'perfab_not_started', Cli::act( 'show', $id, array( 'version' => 'a' ) )->get_error_code() );
+		Cli::act( 'start', $id );
+		$this->assertSame( 'perfab_running', Cli::act( 'reset', $id )->get_error_code() );
+		$this->assertSame( 'perfab_running', Cli::act( 'delete', $id, array( 'yes' => true ) )->get_error_code() );
+		$this->assertTrue( Cli::act( 'end', $id ) );
+		$test = Tests::get( $id );
+		$this->assertSame( 'stopped', $test['status'] );
+		$this->assertSame( 'early', $test['result'] );
+
+		$this->assertTrue( Cli::act( 'show', $id, array( 'version' => 'b' ) ) );
+		$this->assertSame( 'b', Tests::get( $id )['shown'] );
+		$bad = Cli::act( 'show', $id, array( 'version' => 'c' ) );
+		$this->assertSame( 2, Cli::exit_code( $bad ) );
+
+		$this->set_count( $id, 'view_a', 5 );
+		$this->assertTrue( Cli::act( 'reset', $id ) );
+		$this->assertSame( 'draft', Tests::get( $id )['status'] );
+		$this->assertSame( 0, Cli::item( $id )['views_a'] );
+
+		$no = Cli::act( 'delete', $id );
+		$this->assertSame( 'perfab_needs_yes', $no->get_error_code() );
+		$this->assertSame( 1, Cli::exit_code( $no ) );
+		$this->assertSame( 'Add --yes to delete test ' . $id . '.', $no->get_error_message() );
+		$this->assertNotNull( Tests::get( $id ) );
+		$this->assertTrue( Cli::act( 'delete', $id, array( 'yes' => true ) ) );
+		$this->assertNull( Tests::get( $id ) );
+	}
+
+	public function test_each_action_fires_page_changed_once(): void {
+		$id    = $this->make();
+		$post  = (int) Tests::get( $id )['post_id'];
+		$calls = array();
+		add_action(
+			'perfab_page_changed',
+			static function ( $page ) use ( &$calls ) {
+				$calls[] = $page;
+			}
+		);
+		foreach ( array( array( 'start' ), array( 'end' ), array( 'show', array( 'version' => 'a' ) ), array( 'reset' ), array( 'delete', array( 'yes' => true ) ) ) as $step ) {
+			$calls = array();
+			$this->assertTrue( Cli::act( $step[0], $id, $step[1] ?? array() ), $step[0] );
+			$this->assertSame( array( $post ), $calls, $step[0] );
+		}
+	}
+
+	public function test_check_busy_and_free(): void {
+		$this->assertTrue( \Performant\AbTesting\Core\Jobs::lock( 'check' ) );
+		$busy = Cli::run_check();
+		\Performant\AbTesting\Core\Jobs::unlock( 'check' );
+		$this->assertSame( 'perfab_check_busy', $busy->get_error_code() );
+		$this->assertSame( 1, Cli::exit_code( $busy ) );
+		$this->assertSame( 'A check is already running. Try again in a minute.', $busy->get_error_message() );
+		$this->assertTrue( Cli::run_check() );
+		$this->assertArrayHasKey( 'last_check', get_option( 'perfab_state' ) );
+	}
 }
