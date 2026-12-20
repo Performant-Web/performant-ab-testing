@@ -8,7 +8,7 @@ const PLUGIN = 'performant-ab-testing/performant-ab-testing';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'tools.php → tools.php?page=performant-ab-testing', label: 'A/B Tests' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
