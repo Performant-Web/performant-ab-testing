@@ -7,6 +7,7 @@
 
 namespace Performant\AbTesting;
 
+use Performant\AbTesting\Core\Events;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -112,7 +113,9 @@ final class Rest {
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
-		return new WP_REST_Response( self::present( (array) Tests::get( $id ) ), 201 );
+		$test = (array) Tests::get( $id );
+		self::purge( $id, (int) $test['post_id'] );
+		return new WP_REST_Response( self::present( $test ), 201 );
 	}
 
 	/**
@@ -122,11 +125,35 @@ final class Rest {
 	 */
 	public static function update( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$id     = (int) $request['id'];
+		$before = Tests::get( $id );
 		$result = Tests::update( $id, self::input( $request ) );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
-		return new WP_REST_Response( self::present( (array) Tests::get( $id ) ), 200 );
+		$test = (array) Tests::get( $id );
+		$old  = $before ? (int) $before['post_id'] : 0;
+		if ( $old && $old !== (int) $test['post_id'] ) {
+			self::purge( $id, $old );
+			self::purge( $id, (int) $test['post_id'] );
+		}
+		return new WP_REST_Response( self::present( $test ), 200 );
+	}
+
+	/**
+	 * Clear a page and log it (SPEC F7, F5).
+	 *
+	 * @param int $test_id The test.
+	 * @param int $post_id The page to clear.
+	 */
+	private static function purge( int $test_id, int $post_id ): void {
+		Purge::page( $post_id );
+		Events::record(
+			'purge',
+			array(
+				'test'   => $test_id,
+				'purged' => $post_id,
+			)
+		);
 	}
 
 	/**

@@ -7,6 +7,8 @@
 
 namespace Performant\AbTesting\Core;
 
+use Performant\AbTesting\Clock;
+
 /**
  * Holds the entries in the option perfab_events, oldest first. Entries never hold visitor data (P6).
  */
@@ -36,7 +38,7 @@ final class Events {
 	public static function record( string $kind, array $data ): void {
 		$entries   = self::entries();
 		$entries[] = array(
-			'time' => gmdate( 'Y-m-d H:i:s', time() ),
+			'time' => Clock::mysql(),
 			'kind' => $kind,
 			'data' => $data,
 		);
@@ -77,7 +79,7 @@ final class Events {
 	 * @return array<int,array{time:string,kind:string,data:array<string,mixed>}>
 	 */
 	private static function trim( array $entries ): array {
-		$cutoff = gmdate( 'Y-m-d H:i:s', time() - self::KEEP_DAYS * DAY_IN_SECONDS );
+		$cutoff = gmdate( 'Y-m-d H:i:s', Clock::now() - self::KEEP_DAYS * DAY_IN_SECONDS );
 		$kept   = array_filter( $entries, static fn( array $entry ): bool => $entry['time'] >= $cutoff );
 		return array_slice( self::sorted( $kept ), -self::CAP );
 	}
