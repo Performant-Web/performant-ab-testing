@@ -10,6 +10,7 @@ namespace Performant\AbTesting\Admin;
 use Performant\AbTesting\Counts;
 use Performant\AbTesting\Jobs;
 use Performant\AbTesting\Lifecycle;
+use Performant\AbTesting\Status;
 use Performant\AbTesting\Tests;
 use Performant\AbTesting\Verdict;
 
@@ -116,8 +117,9 @@ final class Screen {
 		if ( ! isset( self::statuses()[ $status ] ) ) {
 			$status = '';
 		}
-		$by_status = Tests::count_by_status();
-		$total     = array_sum( $by_status );
+		$all       = Tests::list( '', 1, Tests::max() );
+		$by_status = array_count_values( array_map( 'strval', array_column( $all, 'status' ) ) );
+		$total     = count( $all );
 		$shown     = '' === $status ? $total : ( $by_status[ $status ] ?? 0 );
 
 		echo '<div class="wrap perfab"><h1 class="wp-heading-inline">' . esc_html__( 'A/B Tests', 'performant-ab-testing' ) . '</h1> ';
@@ -130,6 +132,7 @@ final class Screen {
 			echo '<a href="' . esc_url( self::url( array( 'action' => 'new' ) ) ) . '" class="page-title-action">' . esc_html__( 'Add test', 'performant-ab-testing' ) . '</a>';
 		}
 		echo '<hr class="wp-header-end">';
+		self::status_header( $all );
 		self::started_notice();
 
 		if ( 0 === $total ) {
@@ -321,6 +324,26 @@ final class Screen {
 		if ( $test && 'running' === $test['status'] ) {
 			echo '<div class="notice notice-success"><p>' . esc_html__( 'Running. Open the page in a private window to see it. The first views appear here within a minute.', 'performant-ab-testing' ) . '</p></div>';
 		}
+	}
+
+	/**
+	 * The status header: one line, in WordPress's own notice classes (SPEC F8).
+	 *
+	 * @param array<int,array<string,mixed>> $all All tests.
+	 */
+	private static function status_header( array $all ): void {
+		$header = Status::current( $all );
+		$class  = array(
+			'red'   => 'error',
+			'amber' => 'warning',
+			'green' => 'success',
+			'grey'  => 'info',
+		)[ $header['colour'] ];
+		echo '<div class="notice notice-' . esc_attr( $class ) . ' inline perfab-status perfab-status-' . esc_attr( $header['colour'] ) . '"><p>' . esc_html( $header['text'] );
+		if ( array() !== $header['stale_ids'] ) {
+			echo ' <button type="button" class="button-link" data-perfab-stale="' . esc_attr( implode( ',', $header['stale_ids'] ) ) . '">' . esc_html__( 'Check again', 'performant-ab-testing' ) . '</button>';
+		}
+		echo '</p></div>';
 	}
 
 	/**
