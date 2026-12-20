@@ -32,7 +32,7 @@ class LifecycleTest extends WP_UnitTestCase {
 	private function wipe(): void {
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::tests_table() . '`, `' . Lifecycle::counts_table() . '`' ); // phpcs:ignore WordPress.DB
-		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state', 'perfab_keep_data', 'perfab_events' ) as $name ) {
+		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state', 'perfab_keep_data', 'perfab_events', 'perfab_lock_check' ) as $name ) {
 			delete_option( $name );
 		}
 	}
@@ -103,6 +103,68 @@ class LifecycleTest extends WP_UnitTestCase {
 		$before = $wpdb->num_queries;
 		Lifecycle::ensure();
 		$this->assertSame( $before, $wpdb->num_queries );
+	}
+
+	private function insert_test( string $status ): void {
+		global $wpdb;
+		$wpdb->insert( // phpcs:ignore WordPress.DB
+			Lifecycle::tests_table(),
+			array(
+				'name'     => 'T',
+				'status'   => $status,
+				'created'  => '2026-01-01 00:00:00',
+				'modified' => '2026-01-01 00:00:00',
+			)
+		);
+	}
+
+	public function test_activation_schedules_the_check_only_with_a_running_test() {
+		Lifecycle::activate();
+		$this->assertFalse( wp_next_scheduled( 'perfab_check' ) );
+		$this->insert_test( 'draft' );
+		Lifecycle::activate();
+		$this->assertFalse( wp_next_scheduled( 'perfab_check' ) );
+		$this->insert_test( 'running' );
+		Lifecycle::activate();
+		$this->assertNotFalse( wp_next_scheduled( 'perfab_check' ) );
+		wp_clear_scheduled_hook( 'perfab_check' );
+	}
+
+	public function test_deactivation_unschedules_and_changes_nothing_else() {
+		Lifecycle::activate();
+		$this->insert_test( 'running' );
+		Lifecycle::activate();
+		$map = get_option( 'perfab_pages' );
+		Lifecycle::deactivate();
+		$this->assertFalse( wp_next_scheduled( 'perfab_check' ) );
+		$this->assertTrue( $this->exists( Lifecycle::tests_table() ) );
+		$this->assertTrue( $this->exists( Lifecycle::counts_table() ) );
+		$this->assertSame( $map, get_option( 'perfab_pages' ) );
+		$this->assertTrue( \Performant\AbTesting\Tests::has_running() );
+	}
+
+	/**
+	 * Uninstall leaves no schedule and no lock.
+	 *
+	 * @dataProvider keep_data_values
+	 * @param int $keep Whether "Keep data" is on.
+	 */
+	public function test_uninstall_removes_the_schedule_and_lock( int $keep ) {
+		Lifecycle::activate();
+		$this->insert_test( 'running' );
+		Lifecycle::activate();
+		update_option( 'perfab_keep_data', $keep );
+		\Performant\AbTesting\Core\Jobs::lock( 'check' );
+		Lifecycle::uninstall();
+		$this->assertFalse( wp_next_scheduled( 'perfab_check' ) );
+		$this->assertFalse( get_option( 'perfab_lock_check' ) );
+	}
+
+	public function keep_data_values(): array {
+		return array(
+			'without keep' => array( 0 ),
+			'with keep'    => array( 1 ),
+		);
 	}
 
 	public function test_uninstall_removes_everything() {

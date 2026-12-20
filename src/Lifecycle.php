@@ -23,6 +23,11 @@ final class Lifecycle {
 	private const SITE_BATCH = 100;
 
 	/**
+	 * The hook the check runs on (SPEC F5).
+	 */
+	public const CHECK_HOOK = 'perfab_check';
+
+	/**
 	 * Hook the parts that run on ordinary requests.
 	 */
 	public static function register(): void {
@@ -42,6 +47,26 @@ final class Lifecycle {
 			return;
 		}
 		self::install();
+	}
+
+	/**
+	 * Deactivation hook: unschedule the check, change nothing else (SPEC §14).
+	 *
+	 * @param bool $network_wide Whether the plugin was deactivated for the whole network.
+	 */
+	public static function deactivate( bool $network_wide = false ): void {
+		if ( $network_wide && is_multisite() ) {
+			self::for_each_site( array( self::class, 'unschedule_check' ) );
+			return;
+		}
+		self::unschedule_check();
+	}
+
+	/**
+	 * Unschedule the check on the current site.
+	 */
+	public static function unschedule_check(): void {
+		Core\Jobs::unschedule( self::CHECK_HOOK );
 	}
 
 	/**
@@ -81,6 +106,9 @@ final class Lifecycle {
 		self::migrate( (int) get_option( 'perfab_db_version', 0 ) );
 		add_option( 'perfab_pages', '', '', true );
 		Tests::rebuild_map();
+		if ( Tests::has_running() ) {
+			Core\Jobs::schedule( self::CHECK_HOOK );
+		}
 		return true;
 	}
 
@@ -149,6 +177,8 @@ final class Lifecycle {
 			delete_option( 'perfab_events' );
 			delete_option( 'perfab_keep_data' );
 		}
+		self::unschedule_check();
+		delete_option( 'perfab_lock_check' );
 		delete_option( 'perfab_pages' );
 		delete_option( 'perfab_db_version' );
 		delete_option( 'perfab_state' );

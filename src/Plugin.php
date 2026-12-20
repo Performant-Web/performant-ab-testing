@@ -29,6 +29,7 @@ final class Plugin {
 		self::$booted = true;
 
 		Lifecycle::register();
+		Core\Jobs::register();
 		Rest::register();
 		Count\Route::register();
 		Front\Head::register();
