@@ -1,0 +1,251 @@
+<?php
+/**
+ * Covers Tests: F1's field rules, the cap, the conditional status write and the map.
+ *
+ * @package Performant\AbTesting
+ */
+
+namespace Performant\AbTesting\Tests;
+
+use Performant\AbTesting\Lifecycle;
+use Performant\AbTesting\Tests;
+use WP_Error;
+use WP_UnitTestCase;
+
+/**
+ * Real tables are needed, as in LifecycleTest.
+ */
+class TestsTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->wipe();
+		$this->set_permalink_structure( '/%postname%/' );
+		Lifecycle::install();
+	}
+
+	public function tear_down() {
+		remove_all_filters( 'query' );
+		remove_all_filters( 'perfab_max_tests' );
+		$this->wipe();
+		parent::tear_down();
+	}
+
+	private function wipe(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::tests_table() . '`, `' . Lifecycle::counts_table() . '`' ); // phpcs:ignore WordPress.DB
+		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state' ) as $name ) {
+			delete_option( $name );
+		}
+	}
+
+	private function page(): int {
+		return self::factory()->post->create( array( 'post_type' => 'page' ) );
+	}
+
+	private function input( int $post_id, array $over = array() ): array {
+		return array_merge(
+			array(
+				'name'        => 'Test',
+				'page'        => get_permalink( $post_id ),
+				'goal'        => 'click',
+				'goal_target' => '',
+				'rate'        => '10',
+				'lift'        => '25',
+			),
+			$over
+		);
+	}
+
+	private function fields( $error ): array {
+		$this->assertInstanceOf( WP_Error::class, $error );
+		return $error->get_error_data()['fields'];
+	}
+
+	/**
+	 * Create a test straight in the table, for the map and cap tests.
+	 *
+	 * @param int    $post_id The post.
+	 * @param string $status  The status slug.
+	 */
+	private function insert( int $post_id, string $status = 'draft' ): int {
+		global $wpdb;
+		$now = gmdate( 'Y-m-d H:i:s' );
+		// phpcs:ignore WordPress.DB
+		$wpdb->insert(
+			Lifecycle::tests_table(),
+			array(
+				'post_id'  => $post_id,
+				'status'   => $status,
+				'created'  => $now,
+				'modified' => $now,
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	public function test_create_stores_a_draft_with_the_planned_sample() {
+		$id   = Tests::create( $this->input( $this->page() ) );
+		$test = Tests::get( $id );
+		$this->assertSame( 100, $test['baseline'] );
+		$this->assertSame( 25, $test['lift'] );
+		$this->assertSame( 2501, $test['planned'] );
+		$this->assertSame( 'draft', $test['status'] );
+		$this->assertSame( 'a', $test['shown'] );
+	}
+
+	public function test_comma_decimal_is_read_as_a_point() {
+		$id = Tests::create( $this->input( $this->page(), array( 'rate' => '2,5' ) ) );
+		$this->assertSame( 25, Tests::get( $id )['baseline'] );
+	}
+
+	public function test_lift_taking_rate_to_100_percent_saves_nothing() {
+		$over   = array(
+			'rate' => '60',
+			'lift' => '70',
+		);
+		$result = Tests::create( $this->input( $this->page(), $over ) );
+		$this->assertSame( 'That lift would take the rate to 100% or more. Lower the rate or the lift.', $this->fields( $result )['lift'] );
+		$this->assertSame( array(), Tests::list() );
+	}
+
+	public function test_bad_pages_give_the_pages_texts() {
+		$draft = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$this->assertSame( 'No published page or post was found at that address.', $this->fields( Tests::create( $this->input( $draft ) ) )['page'] );
+
+		$posts_page = $this->page();
+		update_option( 'page_for_posts', $posts_page );
+		$this->assertStringContainsString( 'shows a list', $this->fields( Tests::create( $this->input( $posts_page ) ) )['page'] );
+		$this->assertSame( array(), Tests::list() );
+	}
+
+	public function test_every_failure_is_reported_at_once() {
+		$input  = $this->input(
+			$this->page(),
+			array(
+				'name'        => '  ',
+				'goal'        => 'link',
+				'goal_target' => '/' . str_repeat( 'a', 200 ),
+				'lift'        => '0',
+			)
+		);
+		$fields = $this->fields( Tests::create( $input ) );
+		$this->assertSame( array( 'name', 'goal_target', 'lift' ), array_keys( $fields ) );
+		$this->assertSame( 'Enter a name.', $fields['name'] );
+		$this->assertSame( 'Enter a lift between 1 and 500.', $fields['lift'] );
+	}
+
+	public function test_unknown_goal_and_bad_rates_are_refused() {
+		$over   = array(
+			'goal' => 'x',
+			'rate' => '90.5',
+		);
+		$fields = $this->fields( Tests::validate( $this->input( $this->page(), $over ) ) );
+		$this->assertSame( 'Choose a goal.', $fields['goal'] );
+		$this->assertSame( 'Enter a conversion rate between 0.1 and 90.', $fields['rate'] );
+		$this->assertArrayHasKey( 'rate', $this->fields( Tests::validate( $this->input( $this->page(), array( 'rate' => '0' ) ) ) ) );
+	}
+
+	public function test_link_address_is_stored_as_typed_after_trimming() {
+		$target = '/' . str_repeat( 'a', 160 ) . '"</script>' . str_repeat( 'b', 29 );
+		$this->assertSame( 200, strlen( $target ) );
+		$over = array(
+			'goal'        => 'link',
+			'goal_target' => "  $target  ",
+		);
+		$id   = Tests::create( $this->input( $this->page(), $over ) );
+		$this->assertSame( $target, Tests::get( $id )['goal_target'] );
+	}
+
+	public function test_goal_target_is_cleared_for_other_goals() {
+		$id = Tests::create( $this->input( $this->page(), array( 'goal_target' => '/x' ) ) );
+		$this->assertSame( '', Tests::get( $id )['goal_target'] );
+	}
+
+	public function test_cap_follows_the_filter() {
+		add_filter( 'perfab_max_tests', fn() => 2 );
+		$page = $this->page();
+		Tests::create( $this->input( $page ) );
+		Tests::create( $this->input( $page ) );
+		$third = Tests::create( $this->input( $page ) );
+		$this->assertSame( 'perfab_max_tests', $third->get_error_code() );
+		$this->assertSame( 409, $third->get_error_data()['status'] );
+		$this->assertSame( '2 tests is the limit. Delete a test you no longer need.', $third->get_error_message() );
+	}
+
+	public function test_only_a_draft_can_be_edited() {
+		$id = Tests::create( $this->input( $this->page() ) );
+		$this->assertTrue( Tests::update_status( $id, 'draft', 'running' ) );
+		$before = Tests::get( $id );
+		$result = Tests::update( $id, $this->input( $this->page(), array( 'name' => 'Other' ) ) );
+		$this->assertSame( 'perfab_not_draft', $result->get_error_code() );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+		$this->assertSame( $before, Tests::get( $id ) );
+		$this->assertSame( 'perfab_not_found', Tests::update( 9999, $this->input( $this->page() ) )->get_error_code() );
+	}
+
+	public function test_a_draft_can_be_edited() {
+		$id = Tests::create( $this->input( $this->page() ) );
+		$this->assertTrue( Tests::update( $id, $this->input( $this->page(), array( 'name' => 'New' ) ) ) );
+		$this->assertSame( 'New', Tests::get( $id )['name'] );
+	}
+
+	public function test_status_write_is_conditional() {
+		$id = $this->insert( 42 );
+		$this->assertTrue( Tests::update_status( $id, 'draft', 'running' ) );
+		$this->assertFalse( Tests::update_status( $id, 'draft', 'running' ) );
+	}
+
+	public function test_the_map_follows_every_write() {
+		$a = $this->insert( 42 );
+		$b = $this->insert( 42 );
+		$this->insert( 108 );
+		Tests::rebuild_map();
+		Tests::update_status( $a, 'draft', 'running' );
+		$this->assertSame( "42:$a:ra,42:$b:da,108:" . ( $b + 1 ) . ':da', get_option( 'perfab_pages' ) );
+
+		$this->assertTrue( Tests::delete( $b ) );
+		$this->assertSame( "42:$a:ra,108:" . ( $b + 1 ) . ':da', get_option( 'perfab_pages' ) );
+		$this->assertSame( array( $a ), array_column( Tests::for_post( 42 ), 'id' ) );
+		$expected = array(
+			'draft'   => 1,
+			'running' => 1,
+		);
+		$this->assertSame( $expected, Tests::count_by_status() );
+
+		Tests::delete( $a );
+		Tests::delete( $b + 1 );
+		$this->assertSame( '', get_option( 'perfab_pages' ) );
+	}
+
+	public function test_shown_b_is_in_the_map() {
+		$id     = $this->insert( 7, 'running' );
+		$fields = array(
+			'shown' => 'b',
+			'bogus' => 'x',
+		);
+		Tests::update_status( $id, 'running', 'complete', $fields );
+		$this->assertSame( "7:$id:cb", get_option( 'perfab_pages' ) );
+	}
+
+	public function test_activate_rebuilds_a_deleted_map() {
+		$id = $this->insert( 5 );
+		delete_option( 'perfab_pages' );
+		Lifecycle::activate();
+		$this->assertSame( "5:$id:da", get_option( 'perfab_pages' ) );
+	}
+
+	public function test_map_of_100_tests_fits_the_autoload_budget_and_list_pages() {
+		for ( $i = 0; $i < 100; $i++ ) {
+			$this->insert( 900000 + $i, 'running' );
+		}
+		Tests::rebuild_map();
+		$this->assertLessThan( 1600, strlen( (string) get_option( 'perfab_pages' ) ) );
+		$rows = Tests::list( '', 1 );
+		$this->assertCount( 20, $rows );
+		$this->assertSame( 100, $rows[0]['id'] );
+		$this->assertCount( 20, Tests::list( 'running', 5 ) );
+	}
+}

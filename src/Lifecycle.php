@@ -80,6 +80,7 @@ final class Lifecycle {
 		self::set_table_error( '' );
 		self::migrate( (int) get_option( 'perfab_db_version', 0 ) );
 		add_option( 'perfab_pages', '', '', true );
+		Tests::rebuild_map();
 		return true;
 	}
 
