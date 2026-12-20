@@ -41,7 +41,7 @@ class RestTest extends WP_UnitTestCase {
 	private function wipe(): void {
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::tests_table() . '`, `' . Lifecycle::counts_table() . '`' ); // phpcs:ignore WordPress.DB
-		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state' ) as $name ) {
+		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state', 'perfab_events' ) as $name ) {
 			delete_option( $name );
 		}
 	}
@@ -114,6 +114,79 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( 'perfab_not_draft', $response->get_data()['code'] );
 		$this->assertSame( 'Test', Tests::get( $id )['name'] );
+	}
+
+	/**
+	 * Count purges per page through our own hook.
+	 *
+	 * @return array<int,int> Page ids in the order purged.
+	 */
+	private function watch_purges(): \ArrayObject {
+		$seen = new \ArrayObject();
+		add_action(
+			'perfab_page_changed',
+			static function ( $id ) use ( $seen ) {
+				$seen[] = $id;
+			}
+		);
+		return $seen;
+	}
+
+	private function purge_entries(): array {
+		return array_values(
+			array_filter(
+				\Performant\AbTesting\Core\Events::last( 50 ),
+				static fn( array $e ): bool => 'purge' === $e['kind']
+			)
+		);
+	}
+
+	public function test_create_purges_its_page_once_and_logs_it(): void {
+		$seen = $this->watch_purges();
+		$body = $this->body();
+		$data = $this->send( 'POST', '/tests', $body )->get_data();
+		$this->assertSame( array( $data['post_id'] ), $seen->getArrayCopy() );
+		$entries = $this->purge_entries();
+		$this->assertCount( 1, $entries );
+		$this->assertSame(
+			array(
+				'test'   => $data['id'],
+				'purged' => $data['post_id'],
+			),
+			$entries[0]['data']
+		);
+	}
+
+	public function test_moving_a_draft_purges_the_old_page_then_the_new(): void {
+		$first  = $this->body();
+		$second = $this->body();
+		$data   = $this->send( 'POST', '/tests', $first )->get_data();
+		$old    = $data['post_id'];
+		$seen   = $this->watch_purges();
+		$resp   = $this->send( 'PUT', "/tests/{$data['id']}", $second );
+		$new    = $resp->get_data()['post_id'];
+		$this->assertNotSame( $old, $new );
+		$this->assertSame( array( $old, $new ), $seen->getArrayCopy() );
+		$this->assertCount( 3, $this->purge_entries() );
+	}
+
+	public function test_editing_the_name_alone_purges_nothing(): void {
+		$body = $this->body();
+		$id   = $this->send( 'POST', '/tests', $body )->get_data()['id'];
+		$seen = $this->watch_purges();
+		$this->send( 'PUT', "/tests/{$id}", array_merge( $body, array( 'name' => 'Renamed' ) ) );
+		$this->assertSame( array(), $seen->getArrayCopy() );
+		$this->assertCount( 1, $this->purge_entries() );
+	}
+
+	public function test_a_failed_edit_or_create_purges_nothing(): void {
+		$body = $this->body();
+		$id   = $this->send( 'POST', '/tests', $body )->get_data()['id'];
+		$seen = $this->watch_purges();
+		$this->assertSame( 400, $this->send( 'PUT', "/tests/{$id}", array_merge( $this->body(), array( 'name' => '' ) ) )->get_status() );
+		$this->assertSame( 400, $this->send( 'POST', '/tests', array_merge( $this->body(), array( 'name' => '' ) ) )->get_status() );
+		$this->assertSame( array(), $seen->getArrayCopy() );
+		$this->assertCount( 1, $this->purge_entries() );
 	}
 
 	public function test_update_a_missing_test_answers_404(): void {
