@@ -1,0 +1,13 @@
+{
+	"_note": "The repo's About box, kept in code (factory#317): the description is the plugin's one-liner, identical in README.md, readme.txt and the website's plugin page (website#111). Applied to the repo settings by hand until the repo-meta workflow exists.",
+	"description": "A/B test a headline, button or section on cached pages. No flicker, no cookies, no account. A result only when the sample is big enough.",
+	"homepage": "https://performantweb.com/plugins/ab-testing",
+	"topics": [
+		"wordpress",
+		"wordpress-plugin",
+		"ab-testing",
+		"split-testing",
+		"a-b-test",
+		"conversion-rate"
+	]
+}
