@@ -50,6 +50,7 @@ final class Screen {
 					'editUrl'       => self::url( array( 'action' => 'edit' ) ) . '&test=',
 					'listUrl'       => self::url(),
 					'failed'        => __( 'The test could not be saved. Try again.', 'performant-ab-testing' ),
+					'saved'         => __( 'Saved.', 'performant-ab-testing' ),
 					'confirmDelete' => __( 'Delete this test? If the page still has class-marked versions, both will show. Blocks fall back to version A.', 'performant-ab-testing' ),
 				)
 			) . ';',
@@ -136,17 +137,30 @@ final class Screen {
 		self::started_notice();
 
 		if ( 0 === $total ) {
-			echo '<p>' . esc_html__( 'No tests yet. Add a test, then mark the two versions on its page.', 'performant-ab-testing' ) . '</p></div>';
+			echo '<p>' . esc_html__( 'No tests yet. Add a test, then mark the two versions on its page.', 'performant-ab-testing' ) . '</p>';
+			self::keep_data();
+			echo '</div>';
 			return;
 		}
 		self::filter( $by_status, $total, $status );
 		if ( 0 === $shown ) {
 			echo '<p>' . esc_html__( 'No tests with this status.', 'performant-ab-testing' ) . '</p>';
 		} else {
-			self::table( Tests::list( $status, $paged, self::PER_PAGE ) );
+			// The unfiltered page is a slice of the list already read: one query less (SPEC §10's budget).
+			$page = '' === $status ? array_slice( $all, ( $paged - 1 ) * self::PER_PAGE, self::PER_PAGE ) : Tests::list( $status, $paged, self::PER_PAGE );
+			self::table( $page );
 			self::pagination( $shown, $paged, $status );
 		}
-		echo '<p class="description">' . esc_html__( 'Before you deactivate or delete this plugin, remove class-marked versions from your pages: without the plugin both show. Blocks fall back to version A.', 'performant-ab-testing' ) . '</p></div>';
+		echo '<p class="description">' . esc_html__( 'Before you deactivate or delete this plugin, remove class-marked versions from your pages: without the plugin both show. Blocks fall back to version A.', 'performant-ab-testing' ) . '</p>';
+		self::keep_data();
+		echo '</div>';
+	}
+
+	/**
+	 * The foot of the list view: "Keep data when the plugin is deleted" (F8).
+	 */
+	private static function keep_data(): void {
+		echo '<p><label><input type="checkbox" id="perfab-keep-data"' . checked( (bool) get_option( 'perfab_keep_data' ), true, false ) . '> ' . esc_html__( 'Keep data when the plugin is deleted', 'performant-ab-testing' ) . '</label></p>';
 	}
 
 	/**

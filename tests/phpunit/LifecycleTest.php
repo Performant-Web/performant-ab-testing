@@ -190,6 +190,21 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertFalse( get_option( 'perfab_state' ) );
 	}
 
+	public function test_uninstall_keeps_both_tables_when_keep_data_was_set_through_the_route() {
+		Lifecycle::activate();
+		$GLOBALS['wp_rest_server'] = new \WP_REST_Server(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- core's global.
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- core's hook.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$request = new \WP_REST_Request( 'POST', '/performant-ab/v1/settings' );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( wp_json_encode( array( 'keep_data' => true ) ) );
+		$this->assertSame( 200, rest_get_server()->dispatch( $request )->get_status() );
+		Lifecycle::uninstall();
+		$this->assertTrue( $this->exists( Lifecycle::tests_table() ) );
+		$this->assertTrue( $this->exists( Lifecycle::counts_table() ) );
+		$GLOBALS['wp_rest_server'] = null; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- core's global.
+	}
+
 	public function test_uninstall_removes_the_event_log() {
 		Lifecycle::activate();
 		update_option( 'perfab_keep_data', 0 );

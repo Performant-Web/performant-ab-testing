@@ -103,6 +103,44 @@
 		} );
 	} );
 
+	// Keep data when the plugin is deleted (SPEC F8): a setting, saved on change, no reload.
+	var keep = document.getElementById( 'perfab-keep-data' );
+	if ( keep ) {
+		keep.addEventListener( 'change', function () {
+			var wanted = keep.checked;
+			var old = keep.parentNode.parentNode.querySelector( '.perfab-saved' );
+			if ( old ) {
+				old.parentNode.removeChild( old );
+			}
+			fetch( config.root + 'settings', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+				credentials: 'same-origin',
+				body: JSON.stringify( { keep_data: wanted } )
+			} )
+				.then( function ( response ) {
+					return response.json().then( function ( data ) {
+						return { response: response, data: data };
+					}, function () {
+						return { response: response, data: null };
+					} );
+				} )
+				.then( function ( result ) {
+					if ( ! result.response.ok ) {
+						throw result.data;
+					}
+					var saved = document.createElement( 'span' );
+					saved.className = 'notice notice-success inline perfab-saved';
+					saved.textContent = config.saved;
+					keep.parentNode.parentNode.appendChild( saved );
+				} )
+				.catch( function ( data ) {
+					keep.checked = ! wanted;
+					showError( ( data && data.message ) || config.failed );
+				} );
+		} );
+	}
+
 	if ( ! form ) {
 		return;
 	}

@@ -42,7 +42,7 @@ class RestTest extends WP_UnitTestCase {
 	private function wipe(): void {
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::tests_table() . '`, `' . Lifecycle::counts_table() . '`' ); // phpcs:ignore WordPress.DB
-		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state', 'perfab_events' ) as $name ) {
+		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state', 'perfab_events', 'perfab_keep_data' ) as $name ) {
 			delete_option( $name );
 		}
 	}
@@ -204,6 +204,34 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->send( 'PUT', "/tests/{$id}", $this->body( array( 'name' => 'X' ) ) )->get_status() );
 		$this->assertSame( 1, $this->rows() );
 		$this->assertSame( 'Test', Tests::get( $id )['name'] );
+	}
+
+	public function test_settings_saves_keep_data_without_autoload(): void {
+		global $wpdb;
+		$response = $this->send( 'POST', '/settings', array( 'keep_data' => true ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'keep_data' => true ), $response->get_data() );
+		$this->assertSame( '1', (string) get_option( 'perfab_keep_data' ) );
+		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", 'perfab_keep_data' ) ); // phpcs:ignore WordPress.DB
+		$this->assertContains( $autoload, array( 'no', 'off' ) );
+		$response = $this->send( 'POST', '/settings', array( 'keep_data' => false ) );
+		$this->assertSame( array( 'keep_data' => false ), $response->get_data() );
+		$this->assertEmpty( get_option( 'perfab_keep_data' ) );
+	}
+
+	public function test_settings_rejects_a_missing_or_non_boolean_value(): void {
+		update_option( 'perfab_keep_data', 1, false );
+		$this->assertSame( 400, $this->send( 'POST', '/settings' )->get_status() );
+		$this->assertSame( 400, $this->send( 'POST', '/settings', array( 'keep_data' => 'maybe' ) )->get_status() );
+		$this->assertSame( '1', (string) get_option( 'perfab_keep_data' ) );
+	}
+
+	public function test_settings_needs_the_capability(): void {
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->send( 'POST', '/settings', array( 'keep_data' => true ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->send( 'POST', '/settings', array( 'keep_data' => true ) )->get_status() );
+		$this->assertFalse( get_option( 'perfab_keep_data' ) );
 	}
 
 	public function test_the_capability_is_filterable(): void {

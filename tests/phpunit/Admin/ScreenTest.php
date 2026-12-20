@@ -86,6 +86,20 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Add test', $out );
 	}
 
+	public function test_the_keep_data_checkbox_shows_with_and_without_tests(): void {
+		delete_option( 'perfab_keep_data' );
+		$empty = $this->output();
+		$this->assertStringContainsString( 'id="perfab-keep-data"', $empty );
+		$this->assertStringContainsString( 'Keep data when the plugin is deleted', $empty );
+		$this->assertDoesNotMatchRegularExpression( '/id="perfab-keep-data"[^>]*checked/', $empty );
+		$this->make();
+		$list = $this->output();
+		$this->assertStringContainsString( 'id="perfab-keep-data"', $list );
+		$this->assertDoesNotMatchRegularExpression( '/id="perfab-keep-data"[^>]*checked/', $list );
+		update_option( 'perfab_keep_data', 1, false );
+		$this->assertMatchesRegularExpression( '/id="perfab-keep-data"[^>]*checked/', $this->output() );
+	}
+
 	public function test_twenty_a_page_newest_first(): void {
 		$ids = array();
 		for ( $i = 1; $i <= 21; $i++ ) {
