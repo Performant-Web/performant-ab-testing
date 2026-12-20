@@ -202,6 +202,22 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Preview A', $out );
 	}
 
+	public function test_running_and_stopped_rows_have_view_and_a_draft_has_none(): void {
+		$draft   = $this->make( 0, 'Draft one' );
+		$running = $this->make( 0, 'Running one' );
+		$stopped = $this->make( 0, 'Stopped one' );
+		Tests::update_status( $running, 'draft', 'running' );
+		Tests::update_status( $stopped, 'draft', 'stopped' );
+		$out = $this->output();
+		$this->assertStringContainsString( 'action=view&#038;test=' . $running . '">View<', $out );
+		$this->assertStringContainsString( 'action=view&#038;test=' . $stopped . '">View<', $out );
+		$this->assertStringNotContainsString( 'action=view&#038;test=' . $draft . '"', $out );
+
+		$_GET['action'] = 'view';
+		$_GET['test']   = (string) $running;
+		$this->assertStringContainsString( 'A 0 · B 0 of 2,501', $this->output() );
+	}
+
 	public function test_the_started_notice_shows_only_for_a_running_test(): void {
 		$text                   = 'Running. Open the page in a private window to see it. The first views appear here within a minute.';
 		$id                     = $this->make();
