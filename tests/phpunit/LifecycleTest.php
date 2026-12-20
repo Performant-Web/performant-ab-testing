@@ -32,7 +32,7 @@ class LifecycleTest extends WP_UnitTestCase {
 	private function wipe(): void {
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::tests_table() . '`, `' . Lifecycle::counts_table() . '`' ); // phpcs:ignore WordPress.DB
-		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state', 'perfab_keep_data' ) as $name ) {
+		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state', 'perfab_keep_data', 'perfab_events' ) as $name ) {
 			delete_option( $name );
 		}
 	}
@@ -126,6 +126,35 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertFalse( get_option( 'perfab_pages' ) );
 		$this->assertFalse( get_option( 'perfab_db_version' ) );
 		$this->assertFalse( get_option( 'perfab_state' ) );
+	}
+
+	public function test_uninstall_removes_the_event_log() {
+		Lifecycle::activate();
+		update_option( 'perfab_keep_data', 0 );
+		update_option( 'perfab_events', $this->one_entry(), false );
+		Lifecycle::uninstall();
+		$this->assertFalse( get_option( 'perfab_events' ) );
+	}
+
+	public function test_uninstall_with_keep_data_keeps_the_event_log() {
+		Lifecycle::activate();
+		update_option( 'perfab_keep_data', 1 );
+		update_option( 'perfab_events', $this->one_entry(), false );
+		Lifecycle::uninstall();
+		$this->assertCount( 1, get_option( 'perfab_events' ) );
+	}
+
+	/**
+	 * A one-entry event log, as the option holds it.
+	 */
+	private function one_entry(): array {
+		return array(
+			array(
+				'time' => '2026-12-01 00:00:00',
+				'kind' => 'purge',
+				'data' => array(),
+			),
+		);
 	}
 
 	public function test_privacy_text_is_offered() {
