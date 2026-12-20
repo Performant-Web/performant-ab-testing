@@ -73,6 +73,36 @@
 			} );
 	} );
 
+	// Check again (SPEC F7, F8): clear `stale` for each test the status line names, in turn, then reload.
+	document.addEventListener( 'click', function ( event ) {
+		var button = event.target.closest ? event.target.closest( '[data-perfab-stale]' ) : null;
+		if ( ! button || button.disabled ) {
+			return;
+		}
+		var ids = button.getAttribute( 'data-perfab-stale' ).split( ',' );
+		button.disabled = true;
+		var chain = Promise.resolve();
+		ids.forEach( function ( id ) {
+			chain = chain.then( function () {
+				return fetch( config.root + 'tests/' + id + '/stale', {
+					method: 'POST',
+					headers: { 'X-WP-Nonce': config.nonce },
+					credentials: 'same-origin'
+				} ).then( function ( response ) {
+					if ( ! response.ok ) {
+						throw new Error( 'stale' );
+					}
+				} );
+			} );
+		} );
+		chain.then( function () {
+			window.location.reload();
+		}, function () {
+			button.disabled = false;
+			showError( config.failed );
+		} );
+	} );
+
 	if ( ! form ) {
 		return;
 	}
