@@ -1,0 +1,242 @@
+<?php
+/**
+ * The admin screen: Tools → A/B Tests (SPEC F8, F1, §9).
+ *
+ * @package Performant\AbTesting
+ */
+
+namespace Performant\AbTesting\Admin;
+
+use Performant\AbTesting\Counts;
+use Performant\AbTesting\Lifecycle;
+use Performant\AbTesting\Tests;
+
+/**
+ * Renders the list of tests on the server. This file holds the shell and the list; the form is the next component part.
+ */
+final class Screen {
+
+	public const SLUG = 'performant-ab-testing';
+
+	private const PER_PAGE = 20;
+
+	/**
+	 * Add the one menu entry.
+	 */
+	public static function register(): void {
+		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
+	}
+
+	/**
+	 * Tools → A/B Tests.
+	 */
+	public static function add_menu(): void {
+		/** This filter is documented in src/Rest.php. */
+		$capability = (string) apply_filters( 'perfab_capability', 'manage_options' );
+		add_management_page(
+			__( 'A/B Tests', 'performant-ab-testing' ),
+			__( 'A/B Tests', 'performant-ab-testing' ),
+			$capability,
+			self::SLUG,
+			array( self::class, 'render' )
+		);
+	}
+
+	/**
+	 * The status slugs and their labels (SPEC §8).
+	 *
+	 * @return array<string,string>
+	 */
+	public static function statuses(): array {
+		return array(
+			'draft'    => __( 'Draft', 'performant-ab-testing' ),
+			'running'  => __( 'Running', 'performant-ab-testing' ),
+			'complete' => __( 'Complete', 'performant-ab-testing' ),
+			'stopped'  => __( 'Stopped early', 'performant-ab-testing' ),
+			'expired'  => __( 'Ran out of time', 'performant-ab-testing' ),
+		);
+	}
+
+	/**
+	 * Print the screen.
+	 */
+	public static function render(): void {
+		Lifecycle::ensure();
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Reading a filter and a page number; nothing is changed.
+		$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';
+		$paged  = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+		// phpcs:enable
+		if ( ! isset( self::statuses()[ $status ] ) ) {
+			$status = '';
+		}
+		$by_status = Tests::count_by_status();
+		$total     = array_sum( $by_status );
+		$shown     = '' === $status ? $total : ( $by_status[ $status ] ?? 0 );
+
+		echo '<div class="wrap perfab"><h1 class="wp-heading-inline">' . esc_html__( 'A/B Tests', 'performant-ab-testing' ) . '</h1> ';
+		if ( $total >= Tests::max() ) {
+			echo '<span class="perfab-cap">' . esc_html(
+				/* translators: %d: the most tests allowed. */
+				sprintf( __( '%d tests is the limit. Delete a test you no longer need.', 'performant-ab-testing' ), Tests::max() )
+			) . '</span>';
+		} else {
+			echo '<a href="' . esc_url( self::url( array( 'action' => 'new' ) ) ) . '" class="page-title-action">' . esc_html__( 'Add test', 'performant-ab-testing' ) . '</a>';
+		}
+		echo '<hr class="wp-header-end">';
+
+		if ( 0 === $total ) {
+			echo '<p>' . esc_html__( 'No tests yet. Add a test, then mark the two versions on its page.', 'performant-ab-testing' ) . '</p></div>';
+			return;
+		}
+		self::filter( $by_status, $total, $status );
+		if ( 0 === $shown ) {
+			echo '<p>' . esc_html__( 'No tests with this status.', 'performant-ab-testing' ) . '</p>';
+		} else {
+			self::table( Tests::list( $status, $paged, self::PER_PAGE ) );
+			self::pagination( $shown, $paged, $status );
+		}
+		echo '<p class="description">' . esc_html__( 'Before you deactivate or delete this plugin, remove class-marked versions from your pages: without the plugin both show. Blocks fall back to version A.', 'performant-ab-testing' ) . '</p></div>';
+	}
+
+	/**
+	 * The screen's address.
+	 *
+	 * @param array<string,string|int> $args Query arguments to add.
+	 */
+	private static function url( array $args = array() ): string {
+		return add_query_arg( array_merge( array( 'page' => self::SLUG ), $args ), admin_url( 'tools.php' ) );
+	}
+
+	/**
+	 * The status links: All, then each status with its count.
+	 *
+	 * @param array<string,int> $by_status Counts by status.
+	 * @param int               $total     All tests.
+	 * @param string            $current   The current status slug, or ''.
+	 */
+	private static function filter( array $by_status, int $total, string $current ): void {
+		$links   = array();
+		$links[] = self::filter_link( __( 'All', 'performant-ab-testing' ), $total, '', $current );
+		foreach ( self::statuses() as $slug => $label ) {
+			$links[] = self::filter_link( $label, $by_status[ $slug ] ?? 0, $slug, $current );
+		}
+		echo '<ul class="subsubsub"><li>' . implode( ' | </li><li>', $links ) . '</li></ul><br class="clear">'; // phpcs:ignore WordPress.Security.EscapeOutput -- Each link is escaped where it is built.
+	}
+
+	/**
+	 * One status link.
+	 *
+	 * @param string $label   The label.
+	 * @param int    $count   The count.
+	 * @param string $slug    The status slug, or '' for All.
+	 * @param string $current The current slug.
+	 */
+	private static function filter_link( string $label, int $count, string $slug, string $current ): string {
+		$args = '' === $slug ? array() : array( 'status' => $slug );
+		$aria = $slug === $current ? ' class="current" aria-current="page"' : '';
+		return '<a href="' . esc_url( self::url( $args ) ) . '"' . $aria . '>' . esc_html( $label ) . ' <span class="count">(' . esc_html( number_format_i18n( $count ) ) . ')</span></a>';
+	}
+
+	/**
+	 * The table of one page of tests.
+	 *
+	 * @param array<int,array<string,mixed>> $tests The rows.
+	 */
+	private static function table( array $tests ): void {
+		$ids    = array_map( 'intval', array_column( $tests, 'id' ) );
+		$counts = Counts::for_tests( $ids );
+		_prime_post_caches( array_map( 'intval', array_column( $tests, 'post_id' ) ), false, false );
+
+		echo '<table class="wp-list-table widefat fixed striped"><thead><tr>';
+		foreach ( array( __( 'Name', 'performant-ab-testing' ), __( 'Page', 'performant-ab-testing' ), __( 'Status', 'performant-ab-testing' ), __( 'Progress', 'performant-ab-testing' ) ) as $heading ) {
+			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		foreach ( $tests as $test ) {
+			self::row( $test, is_wp_error( $counts ) ? null : $counts[ (int) $test['id'] ] );
+		}
+		echo '</tbody></table>';
+		if ( is_wp_error( $counts ) ) {
+			echo '<p>' . esc_html__( 'Counts could not be read.', 'performant-ab-testing' ) . '</p>';
+		}
+	}
+
+	/**
+	 * One row.
+	 *
+	 * @param array<string,mixed>    $test   The test.
+	 * @param array<string,int>|null $counts Its counts, or null when they could not be read.
+	 */
+	private static function row( array $test, ?array $counts ): void {
+		$id       = (int) $test['id'];
+		$post     = get_post( (int) $test['post_id'] );
+		$statuses = self::statuses();
+		echo '<tr><td><strong>' . esc_html( (string) $test['name'] ) . '</strong>';
+		if ( 'draft' === $test['status'] && $post ) {
+			$edit = self::url(
+				array(
+					'action' => 'edit',
+					'test'   => $id,
+				)
+			);
+			echo '<div class="row-actions"><span class="edit"><a href="' . esc_url( $edit ) . '">' . esc_html__( 'Edit', 'performant-ab-testing' ) . '</a> | </span>';
+			echo '<span class="preview-a"><a href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.a', (string) get_permalink( $post ) ) ) . '">' . esc_html__( 'Preview A', 'performant-ab-testing' ) . '</a> | </span>';
+			echo '<span class="preview-b"><a href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.b', (string) get_permalink( $post ) ) ) . '">' . esc_html__( 'Preview B', 'performant-ab-testing' ) . '</a></span></div>';
+		}
+		echo '</td><td>';
+		if ( $post ) {
+			echo '<a href="' . esc_url( (string) get_permalink( $post ) ) . '">' . esc_html( get_the_title( $post ) ) . '</a>';
+		} else {
+			echo esc_html__( 'Page not found', 'performant-ab-testing' );
+		}
+		echo '</td><td>' . esc_html( $statuses[ $test['status'] ] ?? (string) $test['status'] ) . '</td><td>';
+		echo esc_html( self::progress( $test, $counts ) ) . '</td></tr>';
+	}
+
+	/**
+	 * The progress cell: counts only, never a rate.
+	 *
+	 * @param array<string,mixed>    $test   The test.
+	 * @param array<string,int>|null $counts Its counts, or null.
+	 */
+	private static function progress( array $test, ?array $counts ): string {
+		if ( null === $counts ) {
+			return __( 'Counts could not be read.', 'performant-ab-testing' );
+		}
+		if ( 'draft' === $test['status'] ) {
+			return '—';
+		}
+		return sprintf(
+			/* translators: 1: views of A, 2: views of B, 3: the planned sample for each. */
+			__( 'A %1$s · B %2$s of %3$s', 'performant-ab-testing' ),
+			number_format_i18n( $counts['view_a'] ),
+			number_format_i18n( $counts['view_b'] ),
+			number_format_i18n( (int) $test['planned'] )
+		);
+	}
+
+	/**
+	 * Page links.
+	 *
+	 * @param int    $total   Tests in this filter.
+	 * @param int    $current The current page.
+	 * @param string $status  The status filter.
+	 */
+	private static function pagination( int $total, int $current, string $status ): void {
+		$pages = (int) ceil( $total / self::PER_PAGE );
+		if ( $pages < 2 ) {
+			return;
+		}
+		$links = paginate_links(
+			array(
+				'base'      => add_query_arg( 'paged', '%#%', self::url( '' === $status ? array() : array( 'status' => $status ) ) ),
+				'format'    => '',
+				'current'   => $current,
+				'total'     => $pages,
+				'prev_text' => '‹',
+				'next_text' => '›',
+			)
+		);
+		echo '<div class="tablenav bottom"><div class="tablenav-pages">' . wp_kses_post( (string) $links ) . '</div></div>';
+	}
+}
