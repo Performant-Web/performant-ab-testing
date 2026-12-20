@@ -35,6 +35,18 @@ final class Rest {
 	public static function routes(): void {
 		self::route( '/tests', WP_REST_Server::CREATABLE, array( self::class, 'create' ), self::fields() );
 		self::route(
+			'/tests',
+			WP_REST_Server::READABLE,
+			array( self::class, 'for_post' ),
+			array(
+				'post' => array(
+					'type'     => 'integer',
+					'required' => true,
+				),
+			),
+			array( self::class, 'can_edit_post' )
+		);
+		self::route(
 			'/tests/(?P<id>\d+)',
 			WP_REST_Server::EDITABLE,
 			array( self::class, 'update' ),
@@ -51,15 +63,16 @@ final class Rest {
 	 * @param string              $methods  HTTP methods.
 	 * @param callable            $callback The handler.
 	 * @param array<string,mixed> $args     Argument schema.
+	 * @param callable|null       $check    The permission check; can_manage() when null.
 	 */
-	private static function route( string $path, string $methods, callable $callback, array $args = array() ): void {
+	private static function route( string $path, string $methods, callable $callback, array $args = array(), ?callable $check = null ): void {
 		register_rest_route(
 			self::NAMESPACE,
 			'/' . ltrim( $path, '/' ),
 			array(
 				'methods'             => $methods,
 				'callback'            => $callback,
-				'permission_callback' => array( self::class, 'can_manage' ),
+				'permission_callback' => $check ?? array( self::class, 'can_manage' ),
 				'args'                => $args,
 			)
 		);
@@ -85,6 +98,40 @@ final class Rest {
 			__( 'You are not allowed to do that.', 'performant-ab-testing' ),
 			array( 'status' => is_user_logged_in() ? 403 : 401 )
 		);
+	}
+
+	/**
+	 * The check of GET /tests?post=<id>: whoever may edit that post, not only managers.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return true|WP_Error
+	 */
+	public static function can_edit_post( WP_REST_Request $request ): bool|WP_Error {
+		if ( current_user_can( 'edit_post', (int) $request['post'] ) ) {
+			return true;
+		}
+		return new WP_Error(
+			'rest_forbidden',
+			__( 'You are not allowed to do that.', 'performant-ab-testing' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
+
+	/**
+	 * GET /tests?post=<id>: id, name and status of that page's tests.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function for_post( WP_REST_Request $request ): WP_REST_Response {
+		$out = array();
+		foreach ( Tests::for_post( (int) $request['post'] ) as $test ) {
+			$out[] = array(
+				'id'     => (int) $test['id'],
+				'name'   => (string) $test['name'],
+				'status' => (string) $test['status'],
+			);
+		}
+		return new WP_REST_Response( $out, 200 );
 	}
 
 	/**
