@@ -54,6 +54,22 @@ final class Rest {
 		);
 		self::route( '/tests/(?P<id>\d+)/start', WP_REST_Server::CREATABLE, array( self::class, 'start' ) );
 		self::route( '/tests/(?P<id>\d+)/end', WP_REST_Server::CREATABLE, array( self::class, 'end' ) );
+		self::route( '/tests/(?P<id>\d+)', WP_REST_Server::READABLE, array( self::class, 'read' ) );
+		self::route( '/tests/(?P<id>\d+)', WP_REST_Server::DELETABLE, array( self::class, 'delete' ) );
+		self::route(
+			'/tests/(?P<id>\d+)/show',
+			WP_REST_Server::CREATABLE,
+			array( self::class, 'show' ),
+			array(
+				'version' => array(
+					'type'     => 'string',
+					'enum'     => array( 'a', 'b' ),
+					'required' => true,
+				),
+			)
+		);
+		self::route( '/tests/(?P<id>\d+)/reset', WP_REST_Server::CREATABLE, array( self::class, 'reset' ) );
+		self::route( '/tests/(?P<id>\d+)/stale', WP_REST_Server::CREATABLE, array( self::class, 'stale' ) );
 	}
 
 	/**
@@ -207,7 +223,7 @@ final class Rest {
 	}
 
 	/**
-	 * Run a transition, clear the page, and answer with the test as it is now.
+	 * Run a transition (which clears the page and logs it) and answer with the test as it is now.
 	 *
 	 * @param int      $id         The test.
 	 * @param callable $transition Transitions::start or ::end.
@@ -217,9 +233,115 @@ final class Rest {
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
-		$test = (array) Tests::get( $id );
-		self::purge( $id, (int) $test['post_id'] );
-		return new WP_REST_Response( self::present( $test ), 200 );
+		return self::current( $id );
+	}
+
+	/**
+	 * GET /tests/<id>: the test, its seven counts, and the result text of a finished test (F6).
+	 * No rate or comparison is added here; only Verdict's text for a verdict carries rates.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function read( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$test = Tests::get( (int) $request['id'] );
+		if ( ! $test ) {
+			return self::not_found();
+		}
+		$counts = Counts::for_test( (int) $test['id'] );
+		if ( is_wp_error( $counts ) ) {
+			return new WP_Error( 'perfab_db_error', __( 'The counts could not be read.', 'performant-ab-testing' ), array( 'status' => 500 ) );
+		}
+		$finished = in_array( $test['status'], array( 'complete', 'stopped', 'expired' ), true );
+		$text     = $finished ? Verdict::text( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] ) : null;
+		return new WP_REST_Response( self::present( $test ) + array( 'counts' => $counts ) + array( 'result_text' => $text ), 200 );
+	}
+
+	/**
+	 * POST /tests/<id>/show.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function show( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id = (int) $request['id'];
+		return self::answer( Transitions::show( $id, (string) $request['version'] ), $id );
+	}
+
+	/**
+	 * POST /tests/<id>/reset.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function reset( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id = (int) $request['id'];
+		return self::answer( Transitions::reset( $id ), $id );
+	}
+
+	/**
+	 * DELETE /tests/<id>.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function delete( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id     = (int) $request['id'];
+		$result = Transitions::delete( $id );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return new WP_REST_Response(
+			array(
+				'deleted' => true,
+				'id'      => $id,
+			),
+			200
+		);
+	}
+
+	/**
+	 * POST /tests/<id>/stale: "Check again" (F7). Changes nothing the page prints, so no purge.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function stale( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id = (int) $request['id'];
+		if ( ! Tests::get( $id ) ) {
+			return self::not_found();
+		}
+		if ( ! Counts::clear_stale( $id ) ) {
+			return new WP_Error( 'perfab_db_error', __( 'The counts could not be changed.', 'performant-ab-testing' ), array( 'status' => 500 ) );
+		}
+		return new WP_REST_Response(
+			array(
+				'id'    => $id,
+				'stale' => 0,
+			),
+			200
+		);
+	}
+
+	/**
+	 * The answer of a transition: its error, or the test as it is now.
+	 *
+	 * @param bool|WP_Error $result What Transitions returned.
+	 * @param int           $id     The test.
+	 */
+	private static function answer( bool|WP_Error $result, int $id ): WP_REST_Response|WP_Error {
+		return is_wp_error( $result ) ? $result : self::current( $id );
+	}
+
+	/**
+	 * The test as it is now, as a 200 answer.
+	 *
+	 * @param int $id The test.
+	 */
+	private static function current( int $id ): WP_REST_Response {
+		return new WP_REST_Response( self::present( (array) Tests::get( $id ) ), 200 );
+	}
+
+	/**
+	 * A 404 for no such test.
+	 */
+	private static function not_found(): WP_Error {
+		return new WP_Error( 'perfab_not_found', __( 'There is no such test.', 'performant-ab-testing' ), array( 'status' => 404 ) );
 	}
 
 	/**

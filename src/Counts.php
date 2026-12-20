@@ -101,4 +101,24 @@ final class Counts {
 		$deleted = $wpdb->delete( Lifecycle::counts_table(), array( 'test_id' => $test_id ), array( '%d' ) );
 		return false !== $deleted && '' === (string) $wpdb->last_error;
 	}
+
+	/**
+	 * Set `stale` back to 0 by deleting its row: a missing row reads as 0 (F4, F7 "Check again").
+	 *
+	 * @param int $test_id The test id.
+	 * @return bool False on a database error.
+	 */
+	public static function clear_stale( int $test_id ): bool {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$deleted = $wpdb->delete(
+			Lifecycle::counts_table(),
+			array(
+				'test_id' => $test_id,
+				'metric'  => 'stale',
+			),
+			array( '%d', '%s' )
+		);
+		return false !== $deleted && '' === (string) $wpdb->last_error;
+	}
 }
