@@ -60,6 +60,31 @@ final class Pages {
 	}
 
 	/**
+	 * The status of each post, in one query. A post that does not exist is absent from the result.
+	 *
+	 * @param int[] $post_ids The post ids.
+	 * @return array<int,string>|WP_Error Post id to post_status.
+	 */
+	public static function statuses( array $post_ids ): array|WP_Error {
+		global $wpdb;
+		$ids = array_values( array_unique( array_map( 'intval', $post_ids ) ) );
+		if ( array() === $ids ) {
+			return array();
+		}
+		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- The IN list is one %d per id, so the values are prepared.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_status FROM {$wpdb->posts} WHERE ID IN ( {$placeholders} )", ...$ids ), ARRAY_A );
+		if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
+			return new WP_Error( 'perfab_db_error', (string) $wpdb->last_error );
+		}
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[ (int) $row['ID'] ] = (string) $row['post_status'];
+		}
+		return $out;
+	}
+
+	/**
 	 * Expand a path to a full address on this site; null when the value is neither.
 	 *
 	 * @param string $address Trimmed address as typed.

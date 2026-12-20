@@ -30,6 +30,7 @@ final class Plugin {
 
 		Lifecycle::register();
 		Core\Jobs::register();
+		Jobs::register();
 		Rest::register();
 		Count\Route::register();
 		Front\Head::register();

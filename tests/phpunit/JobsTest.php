@@ -1,0 +1,247 @@
+<?php
+/**
+ * Covers the check: F5's table, the lock, errors and the query budget (SPEC F5, §10).
+ *
+ * @package Performant\AbTesting
+ */
+
+namespace Performant\AbTesting\Tests;
+
+use Performant\AbTesting\Admin\Screen;
+use Performant\AbTesting\Clock;
+use Performant\AbTesting\Core\Events;
+use Performant\AbTesting\Core\Jobs as Schedule;
+use Performant\AbTesting\Counts;
+use Performant\AbTesting\Jobs;
+use Performant\AbTesting\Lifecycle;
+use Performant\AbTesting\Stats;
+use Performant\AbTesting\Tests;
+use WP_Error;
+use WP_UnitTestCase;
+
+/**
+ * Real tables are needed, as in TransitionsTest.
+ */
+class JobsTest extends WP_UnitTestCase {
+
+	private const NOW = 1800000000;
+
+	public function set_up() {
+		parent::set_up();
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->wipe();
+		Lifecycle::install();
+		Clock::freeze( self::NOW );
+	}
+
+	public function tear_down() {
+		remove_all_filters( 'query' );
+		remove_all_filters( 'perfab_max_days' );
+		Clock::freeze( null );
+		Schedule::unlock( 'check' );
+		Schedule::unschedule( Lifecycle::CHECK_HOOK );
+		$this->wipe();
+		parent::tear_down();
+	}
+
+	private function wipe(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::tests_table() . '`, `' . Lifecycle::counts_table() . '`' ); // phpcs:ignore WordPress.DB
+		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state', Events::OPTION ) as $name ) {
+			delete_option( $name );
+		}
+	}
+
+	private function running( int $planned, int $views_a, int $views_b, int $post = 0, int $age = 3600 ): int {
+		global $wpdb;
+		$post = 0 !== $post ? $post : self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$now  = gmdate( 'Y-m-d H:i:s', self::NOW );
+		// phpcs:ignore WordPress.DB
+		$wpdb->insert(
+			Lifecycle::tests_table(),
+			array(
+				'post_id'  => $post,
+				'status'   => 'running',
+				'planned'  => $planned,
+				'started'  => gmdate( 'Y-m-d H:i:s', self::NOW - $age ),
+				'created'  => $now,
+				'modified' => $now,
+			)
+		);
+		$id = (int) $wpdb->insert_id;
+		$this->set_counts( $id, $views_a, $views_b );
+		Tests::rebuild_map();
+		return $id;
+	}
+
+	private function set_counts( int $id, int $views_a, int $views_b ): void {
+		global $wpdb;
+		foreach ( array(
+			'view_a' => $views_a,
+			'view_b' => $views_b,
+		) as $metric => $n ) {
+			// phpcs:ignore WordPress.DB
+			$wpdb->insert(
+				Lifecycle::counts_table(),
+				array(
+					'test_id' => $id,
+					'metric'  => $metric,
+					'n'       => $n,
+				)
+			);
+		}
+	}
+
+	public function test_the_planned_sample_needs_both_versions() {
+		$id = $this->running( 2501, 2501, 2499 );
+		$this->assertTrue( Jobs::check() );
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
+
+		$this->set_counts_to( $id, 2501, 2501 );
+		$purged = 0;
+		add_action(
+			'perfab_page_changed',
+			static function () use ( &$purged ) {
+				++$purged;
+			}
+		);
+		$this->assertTrue( Jobs::check() );
+		$test = Tests::get( $id );
+		$this->assertSame( 'complete', $test['status'] );
+		$this->assertNotEmpty( $test['ended'] );
+		$this->assertSame( Stats::result( 'complete', 2501, 0, 2501, 0 ), $test['result'] );
+		$this->assertStringEndsWith( ":$id:ca", get_option( 'perfab_pages' ) );
+		$this->assertSame( 1, $purged );
+	}
+
+	private function set_counts_to( int $id, int $a, int $b ): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB
+		$wpdb->query( $wpdb->prepare( 'UPDATE `' . Lifecycle::counts_table() . "` SET n = %d WHERE test_id = %d AND metric = 'view_a'", $a, $id ) );
+		// phpcs:ignore WordPress.DB
+		$wpdb->query( $wpdb->prepare( 'UPDATE `' . Lifecycle::counts_table() . "` SET n = %d WHERE test_id = %d AND metric = 'view_b'", $b, $id ) );
+	}
+
+	public function test_planned_of_100_with_99_keeps_running() {
+		$id = $this->running( 100, 100, 99 );
+		Jobs::check();
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
+	}
+
+	public function test_expires_after_the_limit_only() {
+		$edge = $this->running( 8146, 900, 900, 0, 90 * DAY_IN_SECONDS );
+		Jobs::check();
+		$this->assertSame( 'running', Tests::get( $edge )['status'] );
+
+		Clock::freeze( self::NOW + 60 );
+		Jobs::check();
+		$test = Tests::get( $edge );
+		$this->assertSame( 'expired', $test['status'] );
+		$this->assertSame( 'early', $test['result'] );
+	}
+
+	public function test_max_days_is_clamped_to_seven() {
+		add_filter( 'perfab_max_days', static fn() => 3 );
+		$this->assertSame( 7, Jobs::max_days() );
+		$id = $this->running( 8146, 10, 10, 0, 5 * DAY_IN_SECONDS );
+		Jobs::check();
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
+		add_filter( 'perfab_max_days', static fn() => 9999 );
+		$this->assertSame( 365, Jobs::max_days() );
+	}
+
+	public function test_a_trashed_or_deleted_page_stops_the_test() {
+		$trashed = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'trash',
+			)
+		);
+		$deleted = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$a       = $this->running( 8146, 1, 1, $trashed );
+		$b       = $this->running( 8146, 1, 1, $deleted );
+		wp_delete_post( $deleted, true );
+
+		Jobs::check();
+		foreach ( array( $a, $b ) as $id ) {
+			$test = Tests::get( $id );
+			$this->assertSame( 'stopped', $test['status'] );
+			$this->assertSame( 'early', $test['result'] );
+		}
+	}
+
+	public function test_a_held_lock_skips_the_reads_and_the_screen_still_renders() {
+		$this->running( 8146, 1, 1 );
+		$this->assertTrue( Schedule::lock( 'check' ) );
+		$reads = 0;
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$reads ) {
+				if ( str_contains( $sql, 'perfab_tests' ) || str_contains( $sql, 'perfab_counts' ) || str_contains( $sql, 'SELECT ID, post_status' ) ) {
+					++$reads;
+				}
+				return $sql;
+			}
+		);
+		$result = Jobs::check();
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'perfab_check_busy', $result->get_error_code() );
+		$this->assertSame( 0, $reads );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		set_current_screen( 'tools_page_' . Screen::SLUG );
+		ob_start();
+		Screen::render();
+		$this->assertStringContainsString( 'A/B Tests', ob_get_clean() );
+	}
+
+	public function test_a_database_error_is_stored_once_and_cleared() {
+		$id   = $this->running( 8146, 1, 1 );
+		$fail = static function ( $sql ) {
+			return str_contains( $sql, 'perfab_counts' ) ? 'SELECT nope FROM nowhere' : $sql;
+		};
+		global $wpdb;
+		$wpdb->suppress_errors( true );
+		add_filter( 'query', $fail );
+		$result = Jobs::check();
+		remove_filter( 'query', $fail );
+		$wpdb->suppress_errors( false );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
+		$state = get_option( 'perfab_state' );
+		$this->assertNotEmpty( $state['check_error'] );
+		$this->assertSame( gmdate( 'Y-m-d H:i:s', self::NOW ), $state['check_error_time'] );
+		$this->assertSame( 'error', $state['last_result'] );
+		$failed = array_filter( Events::last( 100 ), static fn( $e ) => 'check_failed' === $e['kind'] );
+		$this->assertCount( 1, $failed );
+
+		$this->assertTrue( Jobs::check() );
+		$state = get_option( 'perfab_state' );
+		$this->assertArrayNotHasKey( 'check_error', $state );
+		$this->assertArrayNotHasKey( 'check_error_time', $state );
+		$this->assertSame( 'ok', $state['last_result'] );
+	}
+
+	public function test_the_query_budget_holds_for_100_running_tests() {
+		for ( $i = 0; $i < 100; $i++ ) {
+			$this->running( 8146, 1, 1 );
+		}
+		$reads  = 0;
+		$others = 0;
+		global $wpdb;
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$reads, &$others, $wpdb ) {
+				$is_read = ( str_contains( $sql, 'perfab_tests' ) || str_contains( $sql, 'perfab_counts' ) || str_contains( $sql, $wpdb->posts ) )
+					&& ! str_contains( $sql, $wpdb->options );
+				$is_read ? ++$reads : ++$others;
+				return $sql;
+			}
+		);
+		$this->assertTrue( Jobs::check() );
+		$this->assertSame( 3, $reads );
+		$this->assertLessThanOrEqual( 5, $others );
+	}
+}
