@@ -21,7 +21,7 @@
 		wrap.insertBefore( notice, wrap.firstChild );
 	}
 
-	// Start and End (SPEC F5, F8): one POST, then the list; an error stays on the screen.
+	// Start, End, Show, Reset and Delete (SPEC F5, F6, F8): one request, then the screen reloads; an error stays on the screen.
 	document.addEventListener( 'click', function ( event ) {
 		var button = event.target.closest ? event.target.closest( '[data-perfab-action]' ) : null;
 		if ( ! button || button.disabled ) {
@@ -29,12 +29,20 @@
 		}
 		var action = button.getAttribute( 'data-perfab-action' );
 		var id = button.getAttribute( 'data-perfab-id' );
-		button.disabled = true;
-		fetch( config.root + 'tests/' + id + '/' + action, {
-			method: 'POST',
+		if ( 'delete' === action && ! window.confirm( config.confirmDelete ) ) {
+			return;
+		}
+		var options = {
+			method: 'delete' === action ? 'DELETE' : 'POST',
 			headers: { 'X-WP-Nonce': config.nonce },
 			credentials: 'same-origin'
-		} )
+		};
+		if ( 'show' === action ) {
+			options.headers[ 'Content-Type' ] = 'application/json';
+			options.body = JSON.stringify( { version: button.getAttribute( 'data-perfab-version' ) } );
+		}
+		button.disabled = true;
+		fetch( config.root + 'tests/' + id + ( 'delete' === action ? '' : '/' + action ), options )
 			.then( function ( response ) {
 				return response.json().then(
 					function ( data ) {
@@ -47,7 +55,13 @@
 			} )
 			.then( function ( result ) {
 				if ( result.response.ok ) {
-					window.location.href = 'start' === action ? config.listUrl + '&perfab_started=' + id : config.listUrl;
+					if ( 'start' === action || 'end' === action ) {
+						window.location.href = 'start' === action ? config.listUrl + '&perfab_started=' + id : config.listUrl;
+					} else if ( 'delete' === action && document.querySelector( '.perfab-controls' ) ) {
+						window.location.href = config.listUrl;
+					} else {
+						window.location.reload();
+					}
 					return;
 				}
 				button.disabled = false;
