@@ -40,6 +40,8 @@ final class Rest {
 			array( self::class, 'update' ),
 			self::fields()
 		);
+		self::route( '/tests/(?P<id>\d+)/start', WP_REST_Server::CREATABLE, array( self::class, 'start' ) );
+		self::route( '/tests/(?P<id>\d+)/end', WP_REST_Server::CREATABLE, array( self::class, 'end' ) );
 	}
 
 	/**
@@ -136,6 +138,40 @@ final class Rest {
 			self::purge( $id, $old );
 			self::purge( $id, (int) $test['post_id'] );
 		}
+		return new WP_REST_Response( self::present( $test ), 200 );
+	}
+
+	/**
+	 * POST /tests/<id>/start.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function start( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return self::transition( (int) $request['id'], array( Transitions::class, 'start' ) );
+	}
+
+	/**
+	 * POST /tests/<id>/end.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function end( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return self::transition( (int) $request['id'], array( Transitions::class, 'end' ) );
+	}
+
+	/**
+	 * Run a transition, clear the page, and answer with the test as it is now.
+	 *
+	 * @param int      $id         The test.
+	 * @param callable $transition Transitions::start or ::end.
+	 */
+	private static function transition( int $id, callable $transition ): WP_REST_Response|WP_Error {
+		$result = $transition( $id );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$test = (array) Tests::get( $id );
+		self::purge( $id, (int) $test['post_id'] );
 		return new WP_REST_Response( self::present( $test ), 200 );
 	}
 

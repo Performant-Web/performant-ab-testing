@@ -170,7 +170,8 @@ final class Editor {
 		if ( $post ) {
 			$link = (string) get_permalink( $post );
 			echo '<p><a class="button" target="_blank" rel="noopener" href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.a', $link ) ) . '">' . esc_html__( 'Preview A', 'performant-ab-testing' ) . '</a> ';
-			echo '<a class="button" target="_blank" rel="noopener" href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.b', $link ) ) . '">' . esc_html__( 'Preview B', 'performant-ab-testing' ) . '</a></p>';
+			echo '<a class="button" target="_blank" rel="noopener" href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.b', $link ) ) . '">' . esc_html__( 'Preview B', 'performant-ab-testing' ) . '</a> ';
+			echo '<button type="button" class="button button-primary" data-perfab-action="start" data-perfab-id="' . esc_attr( (string) $id ) . '">' . esc_html__( 'Start', 'performant-ab-testing' ) . '</button></p>';
 		}
 	}
 }

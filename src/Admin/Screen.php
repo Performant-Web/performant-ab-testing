@@ -46,6 +46,7 @@ final class Screen {
 					'root'    => rest_url( 'performant-ab/v1/' ),
 					'nonce'   => wp_create_nonce( 'wp_rest' ),
 					'editUrl' => self::url( array( 'action' => 'edit' ) ) . '&test=',
+					'listUrl' => self::url(),
 					'failed'  => __( 'The test could not be saved. Try again.', 'performant-ab-testing' ),
 				)
 			) . ';',
@@ -122,6 +123,7 @@ final class Screen {
 			echo '<a href="' . esc_url( self::url( array( 'action' => 'new' ) ) ) . '" class="page-title-action">' . esc_html__( 'Add test', 'performant-ab-testing' ) . '</a>';
 		}
 		echo '<hr class="wp-header-end">';
+		self::started_notice();
 
 		if ( 0 === $total ) {
 			echo '<p>' . esc_html__( 'No tests yet. Add a test, then mark the two versions on its page.', 'performant-ab-testing' ) . '</p></div>';
@@ -211,17 +213,7 @@ final class Screen {
 		$post     = get_post( (int) $test['post_id'] );
 		$statuses = self::statuses();
 		echo '<tr><td><strong>' . esc_html( (string) $test['name'] ) . '</strong>';
-		if ( 'draft' === $test['status'] && $post ) {
-			$edit = self::url(
-				array(
-					'action' => 'edit',
-					'test'   => $id,
-				)
-			);
-			echo '<div class="row-actions"><span class="edit"><a href="' . esc_url( $edit ) . '">' . esc_html__( 'Edit', 'performant-ab-testing' ) . '</a> | </span>';
-			echo '<span class="preview-a"><a href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.a', (string) get_permalink( $post ) ) ) . '">' . esc_html__( 'Preview A', 'performant-ab-testing' ) . '</a> | </span>';
-			echo '<span class="preview-b"><a href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.b', (string) get_permalink( $post ) ) ) . '">' . esc_html__( 'Preview B', 'performant-ab-testing' ) . '</a></span></div>';
-		}
+		self::actions( $test, $post );
 		echo '</td><td>';
 		if ( $post ) {
 			echo '<a href="' . esc_url( (string) get_permalink( $post ) ) . '">' . esc_html( get_the_title( $post ) ) . '</a>';
@@ -230,6 +222,68 @@ final class Screen {
 		}
 		echo '</td><td>' . esc_html( $statuses[ $test['status'] ] ?? (string) $test['status'] ) . '</td><td>';
 		echo esc_html( self::progress( $test, $counts ) ) . '</td></tr>';
+	}
+
+	/**
+	 * A row's actions: a draft has Edit, the previews and Start; a running test the previews and End.
+	 *
+	 * @param array<string,mixed> $test The test.
+	 * @param \WP_Post|null       $post Its page.
+	 */
+	private static function actions( array $test, ?\WP_Post $post ): void {
+		$id      = (int) $test['id'];
+		$actions = array();
+		if ( 'draft' === $test['status'] && $post ) {
+			$edit = self::url(
+				array(
+					'action' => 'edit',
+					'test'   => $id,
+				)
+			);
+
+			$actions['edit'] = '<a href="' . esc_url( $edit ) . '">' . esc_html__( 'Edit', 'performant-ab-testing' ) . '</a>';
+		}
+		if ( $post && in_array( $test['status'], array( 'draft', 'running' ), true ) ) {
+			$link = (string) get_permalink( $post );
+
+			$actions['preview-a'] = '<a href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.a', $link ) ) . '">' . esc_html__( 'Preview A', 'performant-ab-testing' ) . '</a>';
+			$actions['preview-b'] = '<a href="' . esc_url( add_query_arg( 'perfab_preview', $id . '.b', $link ) ) . '">' . esc_html__( 'Preview B', 'performant-ab-testing' ) . '</a>';
+		}
+		if ( 'draft' === $test['status'] && $post ) {
+			$actions['start'] = self::button( 'start', $id, __( 'Start', 'performant-ab-testing' ) );
+		} elseif ( 'running' === $test['status'] ) {
+			$actions['end'] = self::button( 'end', $id, __( 'End', 'performant-ab-testing' ) );
+		}
+		if ( $actions ) {
+			$out = array();
+			foreach ( $actions as $class => $html ) {
+				$out[] = '<span class="' . esc_attr( $class ) . '">' . $html . '</span>';
+			}
+			echo '<div class="row-actions">' . implode( ' | ', $out ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Each action is escaped where it is built.
+		}
+	}
+
+	/**
+	 * A row action that needs JavaScript: a button styled as a link.
+	 *
+	 * @param string $action start or end.
+	 * @param int    $id     The test.
+	 * @param string $label  The label.
+	 */
+	private static function button( string $action, int $id, string $label ): string {
+		return '<button type="button" class="button-link" data-perfab-action="' . esc_attr( $action ) . '" data-perfab-id="' . esc_attr( (string) $id ) . '">' . esc_html( $label ) . '</button>';
+	}
+
+	/**
+	 * After Start (SPEC F5): the text, only for a test that is running now.
+	 */
+	private static function started_notice(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Showing a notice; nothing is changed.
+		$id   = isset( $_GET['perfab_started'] ) ? absint( wp_unslash( $_GET['perfab_started'] ) ) : 0;
+		$test = $id ? Tests::get( $id ) : null;
+		if ( $test && 'running' === $test['status'] ) {
+			echo '<div class="notice notice-success"><p>' . esc_html__( 'Running. Open the page in a private window to see it. The first views appear here within a minute.', 'performant-ab-testing' ) . '</p></div>';
+		}
 	}
 
 	/**

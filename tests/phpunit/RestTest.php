@@ -218,4 +218,58 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( 'perfab_max_tests', $response->get_data()['code'] );
 	}
+
+	private function draft( array $over = array() ): int {
+		return (int) $this->send( 'POST', '/tests', $this->body( $over ) )->get_data()['id'];
+	}
+
+	public function test_start_and_end_walk_a_test_through_its_states(): void {
+		$id       = $this->draft();
+		$response = $this->send( 'POST', "/tests/{$id}/start" );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'running', $response->get_data()['status'] );
+		$again = $this->send( 'POST', "/tests/{$id}/start" );
+		$this->assertSame( 409, $again->get_status() );
+		$this->assertSame( 'perfab_not_draft', $again->get_data()['code'] );
+
+		$ended = $this->send( 'POST', "/tests/{$id}/end" );
+		$this->assertSame( 200, $ended->get_status() );
+		$this->assertSame( 'stopped', $ended->get_data()['status'] );
+		$this->assertSame( 'early', $ended->get_data()['result'] );
+		$twice = $this->send( 'POST', "/tests/{$id}/end" );
+		$this->assertSame( 409, $twice->get_status() );
+		$this->assertSame( 'perfab_not_running', $twice->get_data()['code'] );
+	}
+
+	public function test_start_answers_409_for_a_busy_page_and_a_gone_page(): void {
+		$first = $this->draft();
+		$page  = Tests::get( $first )['post_id'];
+		$other = $this->draft( array( 'page' => get_permalink( $page ) ) );
+		$this->assertSame( 200, $this->send( 'POST', "/tests/{$first}/start" )->get_status() );
+		$busy = $this->send( 'POST', "/tests/{$other}/start" );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perfab_page_busy', $busy->get_data()['code'] );
+
+		$third = $this->draft();
+		wp_trash_post( Tests::get( $third )['post_id'] );
+		$gone = $this->send( 'POST', "/tests/{$third}/start" );
+		$this->assertSame( 409, $gone->get_status() );
+		$this->assertSame( 'perfab_page_gone', $gone->get_data()['code'] );
+	}
+
+	public function test_start_and_end_answer_404_for_a_missing_test(): void {
+		$this->assertSame( 404, $this->send( 'POST', '/tests/999999/start' )->get_status() );
+		$this->assertSame( 404, $this->send( 'POST', '/tests/999999/end' )->get_status() );
+	}
+
+	public function test_start_and_end_need_the_capability(): void {
+		$id = $this->draft();
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->send( 'POST', "/tests/{$id}/start" )->get_status() );
+		$this->assertSame( 401, $this->send( 'POST', "/tests/{$id}/end" )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->send( 'POST', "/tests/{$id}/start" )->get_status() );
+		$this->assertSame( 403, $this->send( 'POST', "/tests/{$id}/end" )->get_status() );
+		$this->assertSame( 'draft', Tests::get( $id )['status'] );
+	}
 }
