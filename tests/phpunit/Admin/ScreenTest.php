@@ -141,4 +141,50 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->output();
 		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
 	}
+
+	public function test_admin_js_loads_on_our_screen_only(): void {
+		wp_dequeue_script( 'perfab-admin' );
+		Screen::enqueue( 'index.php' );
+		Screen::enqueue( 'post.php' );
+		$this->assertFalse( wp_script_is( 'perfab-admin', 'enqueued' ) );
+		Screen::enqueue( 'tools_page_performant-ab-testing' );
+		$this->assertTrue( wp_script_is( 'perfab-admin', 'enqueued' ) );
+	}
+
+	public function test_a_running_test_cannot_be_edited(): void {
+		$id = $this->make();
+		Tests::update_status( $id, 'draft', 'running' );
+		$_GET['action'] = 'edit';
+		$_GET['test']   = (string) $id;
+		$out            = $this->output();
+		$this->assertStringContainsString( 'Only a draft test can be edited.', $out );
+		$this->assertStringNotContainsString( '<form', $out );
+
+		$_GET['test'] = '99999';
+		$this->assertStringContainsString( 'Test not found.', $this->output() );
+	}
+
+	public function test_the_new_form_hides_the_link_address_while_click_is_chosen(): void {
+		$_GET['action'] = 'new';
+		$out            = $this->output();
+		$this->assertMatchesRegularExpression( '/<tr id="perfab-goal-target-row" hidden>/', $out );
+		$this->assertStringContainsString( 'name="goal_target"', $out );
+		$this->assertStringContainsString( 'This screen needs JavaScript to save a test.', $out );
+	}
+
+	public function test_a_draft_editor_view_shows_the_sample_and_the_classes_without_a_percent_or_verdict(): void {
+		$id             = $this->make();
+		$_GET['action'] = 'edit';
+		$_GET['test']   = (string) $id;
+		$out            = $this->output();
+		$this->assertStringContainsString( 'Each version needs 2,501 page views', $out );
+		foreach ( array( "perfab-{$id}-a", "perfab-{$id}-b", "perfab-goal-{$id}" ) as $class ) {
+			$this->assertStringContainsString( 'value="' . $class . '"', $out );
+		}
+		$this->assertStringContainsString( "perfab_preview={$id}.a", $out );
+		$this->assertStringContainsString( "perfab_preview={$id}.b", $out );
+		$text = wp_strip_all_tags( $out );
+		$this->assertStringNotContainsString( '%', $text );
+		$this->assertDoesNotMatchRegularExpression( '/winner|leading/i', $text );
+	}
 }
