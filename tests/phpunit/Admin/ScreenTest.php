@@ -18,6 +18,20 @@ use WP_UnitTestCase;
  */
 class ScreenTest extends WP_UnitTestCase {
 
+	private const EARLY = array(
+		'view_a' => 1240,
+		'conv_a' => 130,
+		'view_b' => 1198,
+		'conv_b' => 150,
+	);
+
+	private const BETTER = array(
+		'view_a' => 2501,
+		'conv_a' => 250,
+		'view_b' => 2501,
+		'conv_b' => 313,
+	);
+
 	public function set_up() {
 		parent::set_up();
 		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
@@ -227,5 +241,70 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( $text, $this->output() );
 		unset( $_GET['perfab_started'] );
 		$this->assertStringNotContainsString( $text, $this->output() );
+	}
+
+	private function finish( int $id, string $status, string $result, string $shown = 'a', array $counts = array() ): void {
+		global $wpdb;
+		Tests::update_status(
+			$id,
+			'draft',
+			$status,
+			array(
+				'started' => gmdate( 'Y-m-d H:i:s', 1798000000 - 20 * DAY_IN_SECONDS ),
+				'ended'   => gmdate( 'Y-m-d H:i:s', 1798000000 ),
+				'result'  => $result,
+				'shown'   => $shown,
+			)
+		);
+		foreach ( $counts as $metric => $n ) {
+			$wpdb->insert( // phpcs:ignore WordPress.DB
+				Lifecycle::counts_table(),
+				array(
+					'test_id' => $id,
+					'metric'  => $metric,
+					'n'       => $n,
+				)
+			);
+		}
+	}
+
+	public function test_finished_rows_have_one_show_button_reset_and_delete(): void {
+		$id = $this->make( 0, 'Done' );
+		$this->finish( $id, 'complete', 'tie', 'a' );
+		$out = $this->output();
+		$this->assertStringContainsString( 'action=view&#038;test=' . $id . '">View<', $out );
+		$this->assertStringContainsString( 'data-perfab-action="show" data-perfab-id="' . $id . '" data-perfab-version="b">Show B to everyone<', $out );
+		$this->assertStringNotContainsString( 'Show A to everyone', $out );
+		$this->assertStringContainsString( 'data-perfab-action="reset"', $out );
+		$this->assertStringContainsString( 'data-perfab-action="delete"', $out );
+
+		Tests::update_status( $id, 'complete', 'complete', array( 'shown' => 'b' ) );
+		$out = $this->output();
+		$this->assertStringContainsString( 'Show A to everyone', $out );
+		$this->assertStringNotContainsString( 'Show B to everyone', $out );
+	}
+
+	public function test_a_draft_row_has_delete_and_a_running_row_has_no_show_reset_or_delete(): void {
+		$draft = $this->make( 0, 'Draft one' );
+		$out   = $this->output();
+		$this->assertStringContainsString( 'data-perfab-action="delete" data-perfab-id="' . $draft . '"', $out );
+		Tests::update_status( $draft, 'draft', 'running' );
+		$out = $this->output();
+		foreach ( array( 'show', 'reset', 'delete' ) as $action ) {
+			$this->assertStringNotContainsString( 'data-perfab-action="' . $action . '"', $out );
+		}
+	}
+
+	public function test_the_result_column(): void {
+		$stopped = $this->make( 0, 'Stopped one' );
+		$this->finish( $stopped, 'stopped', 'early', 'a', self::EARLY );
+		$out = $this->output();
+		$this->assertStringContainsString( '>Result<', $out );
+		$this->assertStringContainsString( 'Ended before the planned sample', $out );
+		$this->assertStringNotContainsString( '%', wp_strip_all_tags( $out ) );
+
+		$done = $this->make( 0, 'Done one' );
+		$this->finish( $done, 'complete', 'b_better', 'a', self::BETTER );
+		$this->assertStringContainsString( '12.5% against 10.0%', $this->output() );
 	}
 }

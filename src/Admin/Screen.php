@@ -11,6 +11,7 @@ use Performant\AbTesting\Counts;
 use Performant\AbTesting\Jobs;
 use Performant\AbTesting\Lifecycle;
 use Performant\AbTesting\Tests;
+use Performant\AbTesting\Verdict;
 
 /**
  * Renders the list of tests on the server. This file holds the shell and the list; the form is the next component part.
@@ -43,11 +44,12 @@ final class Screen {
 			'perfab-admin',
 			'window.perfabAdmin = ' . wp_json_encode(
 				array(
-					'root'    => rest_url( 'performant-ab/v1/' ),
-					'nonce'   => wp_create_nonce( 'wp_rest' ),
-					'editUrl' => self::url( array( 'action' => 'edit' ) ) . '&test=',
-					'listUrl' => self::url(),
-					'failed'  => __( 'The test could not be saved. Try again.', 'performant-ab-testing' ),
+					'root'          => rest_url( 'performant-ab/v1/' ),
+					'nonce'         => wp_create_nonce( 'wp_rest' ),
+					'editUrl'       => self::url( array( 'action' => 'edit' ) ) . '&test=',
+					'listUrl'       => self::url(),
+					'failed'        => __( 'The test could not be saved. Try again.', 'performant-ab-testing' ),
+					'confirmDelete' => __( 'Delete this test? If the page still has class-marked versions, both will show. Blocks fall back to version A.', 'performant-ab-testing' ),
 				)
 			) . ';',
 			'before'
@@ -194,7 +196,7 @@ final class Screen {
 		_prime_post_caches( array_map( 'intval', array_column( $tests, 'post_id' ) ), false, false );
 
 		echo '<table class="wp-list-table widefat fixed striped"><thead><tr>';
-		foreach ( array( __( 'Name', 'performant-ab-testing' ), __( 'Page', 'performant-ab-testing' ), __( 'Status', 'performant-ab-testing' ), __( 'Progress', 'performant-ab-testing' ) ) as $heading ) {
+		foreach ( array( __( 'Name', 'performant-ab-testing' ), __( 'Page', 'performant-ab-testing' ), __( 'Status', 'performant-ab-testing' ), __( 'Progress', 'performant-ab-testing' ), __( 'Result', 'performant-ab-testing' ) ) as $heading ) {
 			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
@@ -226,7 +228,7 @@ final class Screen {
 			echo esc_html__( 'Page not found', 'performant-ab-testing' );
 		}
 		echo '</td><td>' . esc_html( $statuses[ $test['status'] ] ?? (string) $test['status'] ) . '</td><td>';
-		echo esc_html( self::progress( $test, $counts ) ) . '</td></tr>';
+		echo esc_html( self::progress( $test, $counts ) ) . '</td><td>' . esc_html( self::result( $test, $counts ) ) . '</td></tr>';
 	}
 
 	/**
@@ -269,24 +271,44 @@ final class Screen {
 		} elseif ( 'running' === $test['status'] ) {
 			$actions['end'] = self::button( 'end', $id, __( 'End', 'performant-ab-testing' ) );
 		}
-		if ( $actions ) {
-			$out = array();
-			foreach ( $actions as $class => $html ) {
-				$out[] = '<span class="' . esc_attr( $class ) . '">' . $html . '</span>';
-			}
-			echo '<div class="row-actions">' . implode( ' | ', $out ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Each action is escaped where it is built.
+		if ( 'draft' === $test['status'] ) {
+			$actions['delete'] = self::button( 'delete', $id, __( 'Delete', 'performant-ab-testing' ), 'button-link button-link-delete' );
+		} elseif ( 'running' !== $test['status'] ) {
+			$actions['show']   = self::show_button( $test, 'button-link' );
+			$actions['reset']  = self::button( 'reset', $id, __( 'Reset', 'performant-ab-testing' ) );
+			$actions['delete'] = self::button( 'delete', $id, __( 'Delete', 'performant-ab-testing' ), 'button-link button-link-delete' );
 		}
+		$out = array();
+		foreach ( $actions as $class => $html ) {
+			$out[] = '<span class="' . esc_attr( $class ) . '">' . $html . '</span>';
+		}
+		echo '<div class="row-actions">' . implode( ' | ', $out ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Each action is escaped where it is built.
 	}
 
 	/**
-	 * A row action that needs JavaScript: a button styled as a link.
+	 * A button that needs JavaScript: a link in a row, a button on a test's page.
 	 *
-	 * @param string $action start or end.
-	 * @param int    $id     The test.
-	 * @param string $label  The label.
+	 * @param string $action  start, end, show, reset or delete.
+	 * @param int    $id      The test.
+	 * @param string $label   The label.
+	 * @param string $classes Its CSS classes.
+	 * @param string $version For show: a or b.
 	 */
-	private static function button( string $action, int $id, string $label ): string {
-		return '<button type="button" class="button-link" data-perfab-action="' . esc_attr( $action ) . '" data-perfab-id="' . esc_attr( (string) $id ) . '">' . esc_html( $label ) . '</button>';
+	public static function button( string $action, int $id, string $label, string $classes = 'button-link', string $version = '' ): string {
+		$extra = '' === $version ? '' : ' data-perfab-version="' . esc_attr( $version ) . '"';
+		return '<button type="button" class="' . esc_attr( $classes ) . '" data-perfab-action="' . esc_attr( $action ) . '" data-perfab-id="' . esc_attr( (string) $id ) . '"' . $extra . '>' . esc_html( $label ) . '</button>';
+	}
+
+	/**
+	 * The one Show button: for the version that is not shown now, so the other button undoes it (SPEC F6).
+	 *
+	 * @param array<string,mixed> $test  The test.
+	 * @param string              $classes Its CSS classes.
+	 */
+	public static function show_button( array $test, string $classes ): string {
+		$to    = 'b' === $test['shown'] ? 'a' : 'b';
+		$label = 'a' === $to ? __( 'Show A to everyone', 'performant-ab-testing' ) : __( 'Show B to everyone', 'performant-ab-testing' );
+		return self::button( 'show', (int) $test['id'], $label, $classes, $to );
 	}
 
 	/**
@@ -321,6 +343,19 @@ final class Screen {
 			number_format_i18n( $counts['view_b'] ),
 			number_format_i18n( (int) $test['planned'] )
 		);
+	}
+
+	/**
+	 * The result cell: the first sentence of a finished test's result; nothing otherwise.
+	 *
+	 * @param array<string,mixed>    $test   The test.
+	 * @param array<string,int>|null $counts Its counts, or null.
+	 */
+	private static function result( array $test, ?array $counts ): string {
+		if ( null === $counts || ! in_array( $test['status'], array( 'complete', 'stopped', 'expired' ), true ) ) {
+			return '';
+		}
+		return Verdict::first_sentence( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] );
 	}
 
 	/**

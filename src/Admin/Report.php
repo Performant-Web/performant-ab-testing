@@ -61,6 +61,7 @@ final class Report {
 			self::estimate( $test, $counts );
 		} else {
 			self::result( $test, $counts );
+			self::controls( $test );
 		}
 		echo '</div>';
 	}
@@ -177,6 +178,17 @@ final class Report {
 		if ( '' !== $text ) {
 			echo '<p class="perfab-result">' . esc_html( $text ) . '</p>';
 		}
+	}
+
+	/**
+	 * Show, Reset and Delete, and what to do once decided (SPEC F6).
+	 *
+	 * @param array<string,mixed> $test The test.
+	 */
+	private static function controls( array $test ): void {
+		$id = (int) $test['id'];
+		echo '<p class="perfab-controls">' . Screen::show_button( $test, 'button' ) . ' ' . Screen::button( 'reset', $id, __( 'Reset', 'performant-ab-testing' ), 'button' ) . ' ' . Screen::button( 'delete', $id, __( 'Delete', 'performant-ab-testing' ), 'button button-link-delete' ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Each button is escaped where it is built.
+		echo '<p class="description">' . esc_html__( "When you have decided, delete the version you don't want from the page, then delete this test.", 'performant-ab-testing' ) . '</p>';
 	}
 
 	/**

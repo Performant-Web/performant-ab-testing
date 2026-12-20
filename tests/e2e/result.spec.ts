@@ -34,4 +34,24 @@ test.describe( "A test's page", () => {
 			testsCli( `wp eval 'global $wpdb; $wpdb->delete( \\Performant\\AbTesting\\Lifecycle::tests_table(), array( "id" => ${ id } ) ); $wpdb->delete( \\Performant\\AbTesting\\Lifecycle::counts_table(), array( "test_id" => ${ id } ) );'` );
 		}
 	} );
+
+	test( 'Show B to everyone reloads with Show A, and Delete asks first', async ( { page, requestUtils } ) => {
+		const pages = await labSetUp( requestUtils );
+		const seeded = await seedTest( requestUtils, { post_id: pages.classic.id, status: 'complete', name: 'Decide test' } );
+
+		await page.goto( `${ OUR_SCREEN as string }&action=view&test=${ seeded.id }` );
+		await expect( page.getByText( "When you have decided, delete the version you don't want from the page, then delete this test." ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Show B to everyone' } ).click();
+		await expect( page.getByRole( 'button', { name: 'Show A to everyone' } ) ).toBeVisible();
+
+		let message = '';
+		page.once( 'dialog', async ( dialog ) => {
+			message = dialog.message();
+			await dialog.accept();
+		} );
+		await page.getByRole( 'button', { name: 'Delete', exact: true } ).click();
+		await expect( page.getByRole( 'heading', { level: 1, name: 'A/B Tests' } ) ).toBeVisible();
+		expect( message ).toBe( 'Delete this test? If the page still has class-marked versions, both will show. Blocks fall back to version A.' );
+		await expect( page.getByText( 'Decide test' ) ).toHaveCount( 0 );
+	} );
 } );

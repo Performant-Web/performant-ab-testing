@@ -175,4 +175,17 @@ class ReportTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'perfab-counts', $out );
 		$this->assert_no_rate( $out );
 	}
+
+	public function test_a_finished_page_has_the_buttons_and_the_text_and_a_running_page_has_none(): void {
+		$id  = $this->make( 'running', 10 * DAY_IN_SECONDS, self::COUNTS );
+		$out = $this->output( $id );
+		foreach ( array( 'data-perfab-action="show"', 'data-perfab-action="reset"', 'data-perfab-action="delete"', 'When you have decided' ) as $needle ) {
+			$this->assertStringNotContainsString( $needle, $out );
+		}
+		$this->assertTrue( Transitions::end( $id ) );
+		$out = $this->output( $id );
+		foreach ( array( 'data-perfab-action="show"', 'Show B to everyone', 'data-perfab-action="reset"', 'data-perfab-action="delete"', "When you have decided, delete the version you don't want from the page, then delete this test." ) as $needle ) {
+			$this->assertStringContainsString( $needle, html_entity_decode( $out, ENT_QUOTES ) );
+		}
+	}
 }
