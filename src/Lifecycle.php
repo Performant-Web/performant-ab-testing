@@ -146,6 +146,7 @@ final class Lifecycle {
 		$keep = (bool) get_option( 'perfab_keep_data' );
 		if ( ! $keep ) {
 			self::drop_tables();
+			delete_option( 'perfab_events' );
 			delete_option( 'perfab_keep_data' );
 		}
 		delete_option( 'perfab_pages' );
