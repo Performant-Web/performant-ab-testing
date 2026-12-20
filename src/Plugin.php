@@ -33,6 +33,7 @@ final class Plugin {
 		Jobs::register();
 		Rest::register();
 		Cli::register();
+		Status::register();
 		Count\Route::register();
 		Front\Head::register();
 		Front\Block::register();

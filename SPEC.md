@@ -472,7 +472,7 @@ Table `{prefix}perfab_counts`: `test_id` INT UNSIGNED; `metric` VARCHAR(8) (`vie
 | The count request | exactly 1 query of ours, no option written, no HTTP request, an empty 204; under 50 ms from the route callback's entry to its return (nightly) | a test on that request with the perf mu-plugin for the query count; the lab times the callback |
 | Layout shift on the lab page with a running test | no `layout-shift` entry, the same as with the plugin inactive | Playwright in Chromium (F3) |
 | The check (`CheckJob`) | 1 query for the running tests, 1 for all their counts, 1 for their pages' statuses, then at most 4 per test that changes status, plus at most 5 a run for its own bookkeeping (CORE C5's lock, the `perfab_state` write, the schedule); all running tests in one run, 20 seconds at most | job runner test with 100 running tests, counting queries by the three groups |
-| Our screen | 10 queries of ours or fewer with 100 tests, the check's three reads included, measured when the check has no test to change (a check that changes tests adds its own budget above); under 300 ms (nightly) | large product fixture, with every running test below its planned sample |
+| Our screen | 11 queries of ours or fewer with 100 tests, the check's three reads and the event-log read of Copy diagnostics included, measured when the check has no test to change (a check that changes tests adds its own budget above); under 300 ms (nightly) | large product fixture, with every running test below its planned sample |
 | Autoloaded options | under 1,600 bytes with 100 tests, six-digit post ids and three-digit test numbers (14 bytes a test, plus the schema version) | autoload test (STANDARDS §4.3) |
 
 ## 11. Compatibility

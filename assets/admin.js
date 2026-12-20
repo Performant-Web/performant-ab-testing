@@ -271,4 +271,25 @@
 		} );
 	} );
 	toggleTarget();
+
+	// Copy diagnostics (SPEC F8): the clipboard when there is one, else select the text. No request, no storage.
+	var copyButton = document.getElementById( 'perfab-copy-diagnostics' );
+	var diagnostics = document.getElementById( 'perfab-diagnostics' );
+	if ( copyButton && diagnostics ) {
+		var copyStatus = document.getElementById( 'perfab-copy-status' );
+		var manual = function () {
+			diagnostics.focus();
+			diagnostics.select();
+			copyStatus.textContent = config.copyManually;
+		};
+		copyButton.addEventListener( 'click', function () {
+			if ( ! navigator.clipboard || ! navigator.clipboard.writeText ) {
+				manual();
+				return;
+			}
+			navigator.clipboard.writeText( diagnostics.value ).then( function () {
+				copyStatus.textContent = config.copied;
+			}, manual );
+		} );
+	}
 }() );
