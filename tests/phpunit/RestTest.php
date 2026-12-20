@@ -1,0 +1,148 @@
+<?php
+/**
+ * Covers Rest: POST /tests and PUT /tests/<id>, permission and error shape.
+ *
+ * @package Performant\AbTesting
+ */
+
+namespace Performant\AbTesting\Tests;
+
+use Performant\AbTesting\Lifecycle;
+use Performant\AbTesting\Tests;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+/**
+ * Dispatches through WP_REST_Server, with real tables as in TestsTest.
+ */
+class RestTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->wipe();
+		$this->set_permalink_structure( '/%postname%/' );
+		Lifecycle::install();
+		$GLOBALS['wp_rest_server'] = new \WP_REST_Server(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- core's global.
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- core's hook.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	}
+
+	public function tear_down() {
+		remove_all_filters( 'query' );
+		remove_all_filters( 'perfab_max_tests' );
+		remove_all_filters( 'perfab_capability' );
+		$GLOBALS['wp_rest_server'] = null; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- core's global.
+		$this->wipe();
+		parent::tear_down();
+	}
+
+	private function wipe(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::tests_table() . '`, `' . Lifecycle::counts_table() . '`' ); // phpcs:ignore WordPress.DB
+		foreach ( array( 'perfab_pages', 'perfab_db_version', 'perfab_state' ) as $name ) {
+			delete_option( $name );
+		}
+	}
+
+	private function body( array $over = array() ): array {
+		$post = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		return array_merge(
+			array(
+				'name'        => 'Test',
+				'page'        => get_permalink( $post ),
+				'goal'        => 'click',
+				'goal_target' => '',
+				'rate'        => '10',
+				'lift'        => '25',
+			),
+			$over
+		);
+	}
+
+	private function send( string $method, string $path, array $body = array() ) {
+		$request = new WP_REST_Request( $method, '/performant-ab/v1' . $path );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( wp_json_encode( $body ) );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	private function rows(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Lifecycle::tests_table() . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	public function test_create_answers_201_with_the_test(): void {
+		$response = $this->send( 'POST', '/tests', $this->body() );
+		$data     = $response->get_data();
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertSame( 2501, $data['planned'] );
+		$this->assertSame( 'draft', $data['status'] );
+		$id = $data['id'];
+		$this->assertSame( array( "perfab-{$id}-a", "perfab-{$id}-b", "perfab-goal-{$id}" ), $data['classes'] );
+		$this->assertNotSame( '', $data['page_url'] );
+		$this->assertNull( $data['started'] );
+	}
+
+	public function test_create_invalid_answers_400_and_adds_no_row(): void {
+		$body     = $this->body(
+			array(
+				'rate' => '60',
+				'lift' => '70',
+			)
+		);
+		$response = $this->send( 'POST', '/tests', $body );
+		$data     = $response->get_data();
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfab_invalid', $data['code'] );
+		$this->assertStringContainsString( '100% or more', $data['data']['fields']['lift'] );
+		$this->assertSame( 0, $this->rows() );
+	}
+
+	public function test_update_a_draft_changes_the_row(): void {
+		$id       = $this->send( 'POST', '/tests', $this->body() )->get_data()['id'];
+		$response = $this->send( 'PUT', "/tests/{$id}", $this->body( array( 'name' => 'Renamed' ) ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Renamed', Tests::get( $id )['name'] );
+	}
+
+	public function test_update_a_running_test_answers_409_and_changes_nothing(): void {
+		$id = $this->send( 'POST', '/tests', $this->body() )->get_data()['id'];
+		Tests::update_status( $id, 'draft', 'running' );
+		$response = $this->send( 'PUT', "/tests/{$id}", $this->body( array( 'name' => 'Renamed' ) ) );
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'perfab_not_draft', $response->get_data()['code'] );
+		$this->assertSame( 'Test', Tests::get( $id )['name'] );
+	}
+
+	public function test_update_a_missing_test_answers_404(): void {
+		$this->assertSame( 404, $this->send( 'PUT', '/tests/999', $this->body() )->get_status() );
+	}
+
+	public function test_logged_out_gets_401_and_a_subscriber_403(): void {
+		$id = $this->send( 'POST', '/tests', $this->body() )->get_data()['id'];
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->send( 'POST', '/tests', $this->body() )->get_status() );
+		$this->assertSame( 401, $this->send( 'PUT', "/tests/{$id}", $this->body( array( 'name' => 'X' ) ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->send( 'POST', '/tests', $this->body() )->get_status() );
+		$this->assertSame( 403, $this->send( 'PUT', "/tests/{$id}", $this->body( array( 'name' => 'X' ) ) )->get_status() );
+		$this->assertSame( 1, $this->rows() );
+		$this->assertSame( 'Test', Tests::get( $id )['name'] );
+	}
+
+	public function test_the_capability_is_filterable(): void {
+		add_filter( 'perfab_capability', static fn() => 'edit_posts' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 201, $this->send( 'POST', '/tests', $this->body() )->get_status() );
+	}
+
+	public function test_the_cap_answers_409(): void {
+		add_filter( 'perfab_max_tests', static fn() => 1 );
+		$this->assertSame( 201, $this->send( 'POST', '/tests', $this->body() )->get_status() );
+		$response = $this->send( 'POST', '/tests', $this->body() );
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'perfab_max_tests', $response->get_data()['code'] );
+	}
+}

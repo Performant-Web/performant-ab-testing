@@ -1,0 +1,191 @@
+<?php
+/**
+ * The admin REST routes (SPEC §9, CORE C4).
+ *
+ * @package Performant\AbTesting
+ */
+
+namespace Performant\AbTesting;
+
+use WP_Error;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_REST_Server;
+
+/**
+ * Routes under performant-ab/v1. Every route is registered through route(), which makes the
+ * capability check mandatory. Core's REST cookie nonce (X-WP-Nonce) is the nonce: without a valid
+ * one a cookie request counts as logged out, and gets 401.
+ */
+final class Rest {
+
+	public const NAMESPACE = 'performant-ab/v1';
+
+	/**
+	 * Hook the route registration.
+	 */
+	public static function register(): void {
+		add_action( 'rest_api_init', array( self::class, 'routes' ) );
+	}
+
+	/**
+	 * Register the routes.
+	 */
+	public static function routes(): void {
+		self::route( '/tests', WP_REST_Server::CREATABLE, array( self::class, 'create' ), self::fields() );
+		self::route(
+			'/tests/(?P<id>\d+)',
+			WP_REST_Server::EDITABLE,
+			array( self::class, 'update' ),
+			self::fields()
+		);
+	}
+
+	/**
+	 * Register one admin route. The permission check is not optional.
+	 *
+	 * @param string              $path     Route path after the namespace.
+	 * @param string              $methods  HTTP methods.
+	 * @param callable            $callback The handler.
+	 * @param array<string,mixed> $args     Argument schema.
+	 */
+	private static function route( string $path, string $methods, callable $callback, array $args = array() ): void {
+		register_rest_route(
+			self::NAMESPACE,
+			'/' . ltrim( $path, '/' ),
+			array(
+				'methods'             => $methods,
+				'callback'            => $callback,
+				'permission_callback' => array( self::class, 'can_manage' ),
+				'args'                => $args,
+			)
+		);
+	}
+
+	/**
+	 * The capability check shared by every admin route.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function can_manage(): bool|WP_Error {
+		/**
+		 * The capability needed to manage tests.
+		 *
+		 * @param string $capability Defaults to manage_options.
+		 */
+		$capability = (string) apply_filters( 'perfab_capability', 'manage_options' );
+		if ( current_user_can( $capability ) ) {
+			return true;
+		}
+		return new WP_Error(
+			'rest_forbidden',
+			__( 'You are not allowed to do that.', 'performant-ab-testing' ),
+			array( 'status' => is_user_logged_in() ? 403 : 401 )
+		);
+	}
+
+	/**
+	 * The body fields of a test. Not marked required: Tests::validate() reports every missing
+	 * field at once, with F1's text.
+	 *
+	 * @return array<string,array<string,mixed>>
+	 */
+	private static function fields(): array {
+		$args = array();
+		foreach ( array( 'name', 'page', 'goal', 'goal_target', 'rate', 'lift' ) as $field ) {
+			$args[ $field ] = array(
+				'type'     => 'string',
+				'required' => false,
+			);
+		}
+		$args['goal']['enum'] = array( 'click', 'link', 'form' );
+		return $args;
+	}
+
+	/**
+	 * POST /tests.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function create( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id = Tests::create( self::input( $request ) );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		return new WP_REST_Response( self::present( (array) Tests::get( $id ) ), 201 );
+	}
+
+	/**
+	 * PUT /tests/<id>.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public static function update( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id     = (int) $request['id'];
+		$result = Tests::update( $id, self::input( $request ) );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return new WP_REST_Response( self::present( (array) Tests::get( $id ) ), 200 );
+	}
+
+	/**
+	 * The editor fields from a request.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return array<string,string>
+	 */
+	private static function input( WP_REST_Request $request ): array {
+		$input = array();
+		foreach ( array( 'name', 'page', 'goal', 'goal_target', 'rate', 'lift' ) as $field ) {
+			$input[ $field ] = (string) $request->get_param( $field );
+		}
+		return $input;
+	}
+
+	/**
+	 * A test row as the JSON answer (SPEC F1). No rate of conversions and no counts.
+	 *
+	 * @param array<string,mixed> $test A row from Tests::get().
+	 * @return array<string,mixed>
+	 */
+	public static function present( array $test ): array {
+		$id      = (int) $test['id'];
+		$post_id = (int) $test['post_id'];
+		$post    = $post_id ? get_post( $post_id ) : null;
+		return array(
+			'id'          => $id,
+			'name'        => (string) $test['name'],
+			'post_id'     => $post_id,
+			'page_title'  => $post ? get_the_title( $post ) : '',
+			'page_url'    => $post ? (string) get_permalink( $post ) : '',
+			'goal'        => (string) $test['goal'],
+			'goal_target' => (string) $test['goal_target'],
+			'baseline'    => (int) $test['baseline'],
+			'lift'        => (int) $test['lift'],
+			'planned'     => (int) $test['planned'],
+			'status'      => (string) $test['status'],
+			'shown'       => (string) $test['shown'],
+			'result'      => (string) $test['result'],
+			'started'     => self::iso( $test['started'] ?? null ),
+			'ended'       => self::iso( $test['ended'] ?? null ),
+			'classes'     => array(
+				"perfab-{$id}-a",
+				"perfab-{$id}-b",
+				"perfab-goal-{$id}",
+			),
+		);
+	}
+
+	/**
+	 * A stored UTC datetime as ISO 8601, or null.
+	 *
+	 * @param mixed $value The column value.
+	 */
+	private static function iso( mixed $value ): ?string {
+		if ( ! is_string( $value ) || '' === $value || str_starts_with( $value, '0000' ) ) {
+			return null;
+		}
+		return str_replace( ' ', 'T', $value ) . 'Z';
+	}
+}
