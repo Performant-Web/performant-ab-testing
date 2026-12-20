@@ -70,11 +70,11 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->autoloaded( 'perfab_pages' ) );
 	}
 
-	public function test_activate_twice_keeps_existing_values() {
+	public function test_activate_twice_rebuilds_the_map_from_the_table() {
 		Lifecycle::activate();
-		update_option( 'perfab_pages', '{"7":1}' );
+		update_option( 'perfab_pages', '7:1:da' );
 		Lifecycle::activate();
-		$this->assertSame( '{"7":1}', get_option( 'perfab_pages' ) );
+		$this->assertSame( '', get_option( 'perfab_pages' ) );
 		$this->assertSame( 1, (int) get_option( 'perfab_db_version' ) );
 	}
 
