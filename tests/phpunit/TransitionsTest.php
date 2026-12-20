@@ -8,6 +8,7 @@
 namespace Performant\AbTesting\Tests;
 
 use Performant\AbTesting\Clock;
+use Performant\AbTesting\Counts;
 use Performant\AbTesting\Core\Events;
 use Performant\AbTesting\Core\Jobs;
 use Performant\AbTesting\Lifecycle;
@@ -215,5 +216,228 @@ class TransitionsTest extends WP_UnitTestCase {
 		$this->assertSame( 'expired', Tests::get( $c )['status'] );
 		clean_post_cache( $post );
 		$this->assertSame( $before, array( get_post( $post )->post_content, get_post_meta( $post ) ) );
+	}
+
+	/**
+	 * A test in $status on a new page.
+	 *
+	 * @param string $status The status to put it in.
+	 * @return array{0:int,1:int} The post id and the test id.
+	 */
+	private function ended( string $status ): array {
+		$post = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => 'Hello',
+			)
+		);
+		$id   = $this->insert( $post );
+		if ( 'draft' !== $status ) {
+			Tests::update_status(
+				$id,
+				'draft',
+				$status,
+				array(
+					'started' => '2027-01-01 00:00:00',
+					'ended'   => 'running' === $status ? null : '2027-01-10 00:00:00',
+					'result'  => 'running' === $status ? '' : 'b_better',
+				)
+			);
+		}
+		return array( $post, $id );
+	}
+
+	private function purges( int $post ): \Closure {
+		$count = new \ArrayObject();
+		add_action(
+			'perfab_page_changed',
+			static function ( $changed ) use ( $count, $post ) {
+				if ( (int) $changed === $post ) {
+					$count->append( 1 );
+				}
+			}
+		);
+		return static fn() => count( $count );
+	}
+
+	private function actions( string $kind ): array {
+		return array_values( array_filter( Events::last( 100 ), static fn( $e ) => $kind === $e['kind'] ) );
+	}
+
+	private function add_counts( int $id ): void {
+		Counts::add( $id, 'view_a' );
+		Counts::add( $id, 'view_b' );
+		Counts::add( $id, 'conv_b' );
+	}
+
+	private function count_rows( int $id ): int {
+		global $wpdb;
+		$table = Lifecycle::counts_table();
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE test_id = %d", $id ) ); // phpcs:ignore WordPress.DB
+	}
+
+	public function test_show_b_then_a_on_a_complete_test() {
+		list( $post, $id ) = $this->ended( 'complete' );
+		update_post_meta( $post, 'keep', 'me' );
+		$before = array( get_post( $post )->post_content, get_post_meta( $post ) );
+		$purges = $this->purges( $post );
+
+		$this->assertTrue( Transitions::show( $id, 'b' ) );
+		$test = Tests::get( $id );
+		$this->assertSame( 'complete', $test['status'] );
+		$this->assertSame( 'b', $test['shown'] );
+		$this->assertSame( "$post:$id:cb", get_option( 'perfab_pages' ) );
+		$this->assertSame( 1, $purges() );
+		$shows = $this->actions( 'show' );
+		$this->assertCount( 1, $shows );
+		$this->assertSame(
+			array(
+				'test'   => $id,
+				'shown'  => 'b',
+				'purged' => $post,
+			),
+			$shows[0]['data']
+		);
+		clean_post_cache( $post );
+		$this->assertSame( $before, array( get_post( $post )->post_content, get_post_meta( $post ) ) );
+
+		Clock::freeze( 1800000060 );
+		$this->assertTrue( Transitions::show( $id, 'a' ) );
+		$this->assertSame( "$post:$id:ca", get_option( 'perfab_pages' ) );
+		$this->assertSame( 2, $purges() );
+		$this->assertSame( 0, $this->finished );
+	}
+
+	public function test_show_is_refused_on_running_draft_missing_or_bad_version() {
+		list( $post, $running ) = $this->ended( 'running' );
+		$draft                  = $this->insert( self::factory()->post->create( array( 'post_type' => 'page' ) ) );
+		list( , $done )         = $this->ended( 'stopped' );
+		$map                    = get_option( 'perfab_pages' );
+		$count                  = Events::count();
+
+		$this->assertSame( 'perfab_running', Transitions::show( $running, 'b' )->get_error_code() );
+		$this->assertSame( 409, Transitions::show( $running, 'b' )->get_error_data()['status'] );
+		$this->assertSame( 'perfab_not_started', Transitions::show( $draft, 'b' )->get_error_code() );
+		$this->assertSame( 409, Transitions::show( $draft, 'b' )->get_error_data()['status'] );
+		$this->assertSame( 'perfab_not_found', Transitions::show( 99999, 'b' )->get_error_code() );
+		$bad = Transitions::show( $done, 'c' );
+		$this->assertSame( 'perfab_bad_version', $bad->get_error_code() );
+		$this->assertSame( 400, $bad->get_error_data()['status'] );
+
+		$this->assertSame( 'a', Tests::get( $running )['shown'] );
+		$this->assertSame( 'a', Tests::get( $draft )['shown'] );
+		$this->assertSame( $map, get_option( 'perfab_pages' ) );
+		$this->assertSame( $count, Events::count() );
+		$this->assertSame( 0, $this->finished );
+	}
+
+	public function test_reset_returns_a_complete_test_to_draft() {
+		list( $post, $id ) = $this->ended( 'complete' );
+		$this->assertTrue( Transitions::show( $id, 'b' ) );
+		$this->add_counts( $id );
+		list( , $other ) = $this->ended( 'stopped' );
+		$this->add_counts( $other );
+		$purges = $this->purges( $post );
+
+		$this->assertTrue( Transitions::reset( $id ) );
+
+		$test = Tests::get( $id );
+		$this->assertSame( 0, $this->count_rows( $id ) );
+		$this->assertSame( 3, $this->count_rows( $other ) );
+		$this->assertSame( 'draft', $test['status'] );
+		$this->assertSame( '', $test['result'] );
+		$this->assertSame( 'a', $test['shown'] );
+		$this->assertNull( $test['started'] );
+		$this->assertNull( $test['ended'] );
+		$this->assertStringContainsString( "$post:$id:da", get_option( 'perfab_pages' ) );
+		$this->assertSame( 1, $purges() );
+		$resets = $this->actions( 'reset' );
+		$this->assertCount( 1, $resets );
+		$this->assertSame(
+			array(
+				'test'   => $id,
+				'from'   => 'complete',
+				'purged' => $post,
+			),
+			$resets[0]['data']
+		);
+		$this->assertSame( 0, $this->finished );
+	}
+
+	public function test_reset_and_delete_refuse_a_running_test() {
+		list( $post, $id ) = $this->ended( 'running' );
+		$this->add_counts( $id );
+		$map   = get_option( 'perfab_pages' );
+		$count = Events::count();
+
+		$this->assertSame( 'perfab_running', Transitions::reset( $id )->get_error_code() );
+		$this->assertSame( 'perfab_running', Transitions::delete( $id )->get_error_code() );
+		$this->assertSame( 'perfab_not_found', Transitions::reset( 99999 )->get_error_code() );
+		$this->assertSame( 'perfab_not_found', Transitions::delete( 99999 )->get_error_code() );
+
+		$this->assertSame( 3, $this->count_rows( $id ) );
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
+		$this->assertSame( $map, get_option( 'perfab_pages' ) );
+		$this->assertSame( $count, Events::count() );
+		$this->assertSame( 0, $this->finished );
+	}
+
+	public function test_delete_removes_a_stopped_test_and_its_counts() {
+		list( $post, $id ) = $this->ended( 'stopped' );
+		$this->add_counts( $id );
+		update_post_meta( $post, 'keep', 'me' );
+		$before = array( get_post( $post )->post_content, get_post_meta( $post ) );
+		$purges = $this->purges( $post );
+
+		$this->assertTrue( Transitions::delete( $id ) );
+
+		$this->assertNull( Tests::get( $id ) );
+		$this->assertSame( 0, $this->count_rows( $id ) );
+		$this->assertStringNotContainsString( ":$id:", (string) get_option( 'perfab_pages' ) );
+		$this->assertSame( 1, $purges() );
+		$deletes = $this->actions( 'delete' );
+		$this->assertCount( 1, $deletes );
+		$this->assertSame(
+			array(
+				'test'   => $id,
+				'purged' => $post,
+			),
+			$deletes[0]['data']
+		);
+		$this->assertSame( 0, $this->finished );
+		clean_post_cache( $post );
+		$this->assertSame( $before, array( get_post( $post )->post_content, get_post_meta( $post ) ) );
+	}
+
+	public function test_a_draft_may_be_reset() {
+		list( , $id ) = $this->ended( 'draft' );
+		$this->assertTrue( Transitions::reset( $id ) );
+		$this->assertSame( 'draft', Tests::get( $id )['status'] );
+	}
+
+	public function test_reset_that_loses_a_race_to_start_does_nothing_more() {
+		list( $post, $id ) = $this->ended( 'draft' );
+		$this->add_counts( $id );
+		$count = Events::count();
+		$fired = false;
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$fired, $id ) {
+				if ( ! $fired && str_starts_with( $sql, 'UPDATE' ) && str_contains( $sql, "status` = 'draft'" ) ) {
+					$fired = true;
+					Transitions::start( $id );
+				}
+				return $sql;
+			}
+		);
+
+		$error = Transitions::reset( $id );
+		remove_all_filters( 'query' );
+
+		$this->assertTrue( $fired );
+		$this->assertSame( 'perfab_running', $error->get_error_code() );
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
+		$this->assertSame( $count + 1, Events::count() );
+		$this->assertSame( array(), $this->actions( 'reset' ) );
 	}
 }

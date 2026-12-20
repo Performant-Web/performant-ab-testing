@@ -1,6 +1,6 @@
 <?php
 /**
- * Moves a test from one status to the next, the same four steps every time (SPEC F5, §9).
+ * Moves a test from one status to the next, and runs the actions after a test (Show, Reset, Delete), the same four steps every time (SPEC F5, F6, §9).
  *
  * @package Performant\AbTesting
  */
@@ -94,6 +94,134 @@ final class Transitions {
 	}
 
 	/**
+	 * Show one version to everyone after the test (F6). The status stays as it is.
+	 *
+	 * @param int    $id      The test id.
+	 * @param string $version 'a' or 'b'.
+	 * @return true|WP_Error
+	 */
+	public static function show( int $id, string $version ): bool|WP_Error {
+		if ( 'a' !== $version && 'b' !== $version ) {
+			return new WP_Error( 'perfab_bad_version', __( 'Choose version A or B.', 'performant-ab-testing' ), array( 'status' => 400 ) );
+		}
+		$test = self::ended_test( $id );
+		if ( is_wp_error( $test ) ) {
+			return $test;
+		}
+		if ( 'draft' === $test['status'] ) {
+			return new WP_Error( 'perfab_not_started', __( 'This test has not run yet.', 'performant-ab-testing' ), array( 'status' => 409 ) );
+		}
+		$written = self::write( $test, $test['status'], array( 'shown' => $version ) );
+		if ( is_wp_error( $written ) ) {
+			return $written;
+		}
+		self::purge_and_record( 'show', $test, array( 'shown' => $version ) );
+		return true;
+	}
+
+	/**
+	 * Delete the counts and return the test to draft (F6).
+	 *
+	 * @param int $id The test id.
+	 * @return true|WP_Error
+	 */
+	public static function reset( int $id ): bool|WP_Error {
+		$test = self::ended_test( $id );
+		if ( is_wp_error( $test ) ) {
+			return $test;
+		}
+		if ( ! Counts::delete_for_test( $id ) ) {
+			return self::db_error();
+		}
+		$fields  = array(
+			'result'  => '',
+			'shown'   => 'a',
+			'started' => null,
+			'ended'   => null,
+		);
+		$written = self::write( $test, 'draft', $fields );
+		if ( is_wp_error( $written ) ) {
+			return $written;
+		}
+		self::purge_and_record( 'reset', $test, array( 'from' => $test['status'] ) );
+		return true;
+	}
+
+	/**
+	 * Delete the test and its counts, which unbinds the page (F6).
+	 *
+	 * @param int $id The test id.
+	 * @return true|WP_Error
+	 */
+	public static function delete( int $id ): bool|WP_Error {
+		$test = self::ended_test( $id );
+		if ( is_wp_error( $test ) ) {
+			return $test;
+		}
+		// Counts first, so a failed row delete never leaves counts no test owns.
+		if ( ! Counts::delete_for_test( $id ) || ! Tests::delete( $id ) ) {
+			return self::db_error();
+		}
+		self::purge_and_record( 'delete', $test, array() );
+		return true;
+	}
+
+	/**
+	 * The test an F6 action may act on: it exists and is not running.
+	 *
+	 * @param int $id The test id.
+	 * @return array<string,mixed>|WP_Error
+	 */
+	private static function ended_test( int $id ): array|WP_Error {
+		$test = Tests::get( $id );
+		if ( null === $test ) {
+			return self::not_found();
+		}
+		return 'running' === $test['status'] ? self::running() : $test;
+	}
+
+	/**
+	 * Steps 3 and 4 of an F6 action: purge the page, then one event naming the purge.
+	 *
+	 * @param string              $kind  The event kind: show, reset or delete.
+	 * @param array<string,mixed> $test  The test row as it was read.
+	 * @param array<string,mixed> $extra Event fields between the test and the purge.
+	 */
+	private static function purge_and_record( string $kind, array $test, array $extra ): void {
+		$post_id = (int) $test['post_id'];
+		Purge::page( $post_id );
+		Events::record( $kind, array( 'test' => (int) $test['id'] ) + $extra + array( 'purged' => $post_id ) );
+	}
+
+	/**
+	 * Steps 1 and 2 of Show and Reset: the conditional write, which rebuilds the map.
+	 *
+	 * When no row changed, the F5 race rule decides: a row that is still in the status read
+	 * held these values already (a second click in the same second), so the action goes on;
+	 * a row now running gives 409, and a missing or otherwise changed one 404.
+	 *
+	 * @param array<string,mixed> $test   The test row as it was read.
+	 * @param string              $to     The new status.
+	 * @param array<string,mixed> $fields Fields to write with it.
+	 * @return true|WP_Error
+	 */
+	private static function write( array $test, string $to, array $fields ): bool|WP_Error {
+		global $wpdb;
+		$id = (int) $test['id'];
+		if ( Tests::update_status( $id, $test['status'], $to, $fields ) ) {
+			return true;
+		}
+		if ( '' !== (string) $wpdb->last_error ) {
+			return self::db_error();
+		}
+		$now = Tests::get( $id );
+		if ( null !== $now && 'running' === $now['status'] ) {
+			return self::running();
+		}
+		return ( null !== $now && $now['status'] === $test['status'] ) ? true : self::not_found();
+	}
+
+	/**
 	 * A transition the check or a page change makes: running to $to.
 	 *
 	 * @param int    $id     The test id.
@@ -165,6 +293,21 @@ final class Transitions {
 	 */
 	private static function not_draft(): WP_Error {
 		return new WP_Error( 'perfab_not_draft', __( 'Only a draft test can be started.', 'performant-ab-testing' ), array( 'status' => 409 ) );
+	}
+
+	/**
+	 * The 409 error for an F6 action on a running test.
+	 */
+	private static function running(): WP_Error {
+		return new WP_Error( 'perfab_running', __( 'End the test first.', 'performant-ab-testing' ), array( 'status' => 409 ) );
+	}
+
+	/**
+	 * The 500 error for a failed delete.
+	 */
+	private static function db_error(): WP_Error {
+		global $wpdb;
+		return new WP_Error( 'perfab_db_error', (string) $wpdb->last_error, array( 'status' => 500 ) );
 	}
 
 	/**
