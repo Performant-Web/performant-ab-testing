@@ -35,4 +35,5 @@ if ( ! Performant\AbTesting\Requirements::are_met( PHP_VERSION, get_bloginfo( 'v
 require_once __DIR__ . '/src/Autoloader.php';
 Performant\AbTesting\Autoloader::register( __DIR__ . '/src' );
 
+register_activation_hook( PERFAB_FILE, array( 'Performant\\AbTesting\\Lifecycle', 'activate' ) );
 add_action( 'plugins_loaded', array( Performant\AbTesting\Plugin::class, 'boot' ) );
