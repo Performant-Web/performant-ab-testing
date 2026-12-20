@@ -50,6 +50,8 @@ final class Screen {
 					'editUrl'       => self::url( array( 'action' => 'edit' ) ) . '&test=',
 					'listUrl'       => self::url(),
 					'failed'        => __( 'The test could not be saved. Try again.', 'performant-ab-testing' ),
+					'copied'        => __( 'Copied.', 'performant-ab-testing' ),
+					'copyManually'  => __( 'Press Ctrl+C (or Cmd+C) to copy.', 'performant-ab-testing' ),
 					'saved'         => __( 'Saved.', 'performant-ab-testing' ),
 					'confirmDelete' => __( 'Delete this test? If the page still has class-marked versions, both will show. Blocks fall back to version A.', 'performant-ab-testing' ),
 				)
@@ -133,12 +135,14 @@ final class Screen {
 			echo '<a href="' . esc_url( self::url( array( 'action' => 'new' ) ) ) . '" class="page-title-action">' . esc_html__( 'Add test', 'performant-ab-testing' ) . '</a>';
 		}
 		echo '<hr class="wp-header-end">';
-		self::status_header( $all );
+		$counts = array();
+		$header = self::status_header( $all, $counts );
 		self::started_notice();
 
 		if ( 0 === $total ) {
 			echo '<p>' . esc_html__( 'No tests yet. Add a test, then mark the two versions on its page.', 'performant-ab-testing' ) . '</p>';
 			self::keep_data();
+			self::diagnostics( $all, $counts, $header );
 			echo '</div>';
 			return;
 		}
@@ -153,7 +157,23 @@ final class Screen {
 		}
 		echo '<p class="description">' . esc_html__( 'Before you deactivate or delete this plugin, remove class-marked versions from your pages: without the plugin both show. Blocks fall back to version A.', 'performant-ab-testing' ) . '</p>';
 		self::keep_data();
+		self::diagnostics( $all, $counts, $header );
 		echo '</div>';
+	}
+
+	/**
+	 * The "Copy diagnostics" block at the foot of the list (F8, C8): a readonly textarea, so it works without JavaScript.
+	 *
+	 * @param array<int,array<string,mixed>> $all    All tests.
+	 * @param array<int,array<string,int>>   $counts Their counts.
+	 * @param array<string,mixed>            $header The status header.
+	 */
+	private static function diagnostics( array $all, array $counts, array $header ): void {
+		$text = Status::diagnostics( $all, $counts, $header );
+		echo '<h2>' . esc_html__( 'Copy diagnostics', 'performant-ab-testing' ) . '</h2>';
+		echo '<p><label for="perfab-diagnostics">' . esc_html__( 'Paste this into your support request.', 'performant-ab-testing' ) . '</label></p>';
+		echo '<p><textarea id="perfab-diagnostics" class="large-text code" rows="12" readonly>' . esc_textarea( $text ) . '</textarea></p>';
+		echo '<p><button type="button" class="button" id="perfab-copy-diagnostics">' . esc_html__( 'Copy diagnostics', 'performant-ab-testing' ) . '</button> <span id="perfab-copy-status" role="status"></span></p>';
 	}
 
 	/**
@@ -343,10 +363,12 @@ final class Screen {
 	/**
 	 * The status header: one line, in WordPress's own notice classes (SPEC F8).
 	 *
-	 * @param array<int,array<string,mixed>> $all All tests.
+	 * @param array<int,array<string,mixed>> $all    All tests.
+	 * @param array<int,array<string,int>>   $counts Receives their counts.
+	 * @return array<string,mixed> The header.
 	 */
-	private static function status_header( array $all ): void {
-		$header = Status::current( $all );
+	private static function status_header( array $all, array &$counts ): array {
+		$header = Status::current( $all, $counts );
 		$class  = array(
 			'red'   => 'error',
 			'amber' => 'warning',
@@ -358,6 +380,7 @@ final class Screen {
 			echo ' <button type="button" class="button-link" data-perfab-stale="' . esc_attr( implode( ',', $header['stale_ids'] ) ) . '">' . esc_html__( 'Check again', 'performant-ab-testing' ) . '</button>';
 		}
 		echo '</p></div>';
+		return $header;
 	}
 
 	/**
