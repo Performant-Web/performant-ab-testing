@@ -272,4 +272,51 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->send( 'POST', "/tests/{$id}/end" )->get_status() );
 		$this->assertSame( 'draft', Tests::get( $id )['status'] );
 	}
+
+	private function get_for( ?int $post ) {
+		$request = new WP_REST_Request( 'GET', '/performant-ab/v1/tests' );
+		if ( null !== $post ) {
+			$request->set_param( 'post', $post );
+		}
+		return rest_get_server()->dispatch( $request );
+	}
+
+	public function test_editor_lists_the_tests_of_a_page_they_may_edit(): void {
+		$body = $this->body( array( 'name' => 'Hero' ) );
+		$id   = $this->send( 'POST', '/tests', $body )->get_data()['id'];
+		$post = Tests::get( $id )['post_id'];
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$response = $this->get_for( $post );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => $id,
+					'name'   => 'Hero',
+					'status' => 'draft',
+				),
+			),
+			$response->get_data()
+		);
+		$this->assertSame( 403, $this->send( 'POST', '/tests', $body )->get_status() );
+		$this->assertSame( 403, $this->send( 'PUT', "/tests/{$id}", $body )->get_status() );
+	}
+
+	public function test_page_without_tests_gives_an_empty_list(): void {
+		$post = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->assertSame( array(), $this->get_for( $post )->get_data() );
+	}
+
+	public function test_author_who_cannot_edit_the_page_gets_403(): void {
+		$post = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertSame( 403, $this->get_for( $post )->get_status() );
+	}
+
+	public function test_logged_out_gets_401_and_missing_post_400(): void {
+		$post = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->assertSame( 400, $this->get_for( null )->get_status() );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->get_for( $post )->get_status() );
+	}
 }

@@ -1,0 +1,13 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "performant/ab-test",
+	"title": "A/B Test",
+	"category": "design",
+	"description": "Two versions of a part of the page. Visitors see one of them.",
+	"textdomain": "performant-ab-testing",
+	"attributes": {
+		"test": { "type": "integer", "default": 0 }
+	},
+	"supports": { "html": false }
+}

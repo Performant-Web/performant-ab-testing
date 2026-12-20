@@ -1,0 +1,14 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "performant/ab-version",
+	"title": "A/B Version",
+	"category": "design",
+	"parent": [ "performant/ab-test" ],
+	"description": "One version of an A/B Test block.",
+	"textdomain": "performant-ab-testing",
+	"attributes": {
+		"version": { "type": "string", "enum": [ "a", "b" ], "default": "a" }
+	},
+	"supports": { "html": false, "reusable": false }
+}

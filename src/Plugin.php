@@ -34,6 +34,7 @@ final class Plugin {
 		Rest::register();
 		Count\Route::register();
 		Front\Head::register();
+		Front\Block::register();
 		if ( is_admin() ) {
 			Admin\Screen::register();
 		}
