@@ -83,6 +83,40 @@ final class Jobs {
 	}
 
 	/**
+	 * On uninstall: delete our group's actions and their log lines from Action Scheduler, then the group.
+	 * Unscheduling only cancels, and Action Scheduler has no call to forget a group (QUALITY §3.1). Does
+	 * nothing when its tables are not there (WP-Cron only). Batched, so a long history is bounded work.
+	 *
+	 * @param int $batch Actions deleted per round.
+	 */
+	public static function remove_group( int $batch = 500 ): void {
+		global $wpdb;
+		$groups  = $wpdb->prefix . 'actionscheduler_groups';
+		$actions = $wpdb->prefix . 'actionscheduler_actions';
+		$logs    = $wpdb->prefix . 'actionscheduler_logs';
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Another plugin's tables, with no API to delete from them; names built from the site prefix.
+		// Without Action Scheduler the table is missing: the query fails quietly and the group is 0.
+		$quiet = $wpdb->suppress_errors( true );
+		$group = (int) $wpdb->get_var( $wpdb->prepare( "SELECT group_id FROM {$groups} WHERE slug = %s", self::GROUP ) );
+		$wpdb->suppress_errors( $quiet );
+		if ( $group < 1 ) {
+			return;
+		}
+		$batch = max( 1, $batch );
+		do {
+			$ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT action_id FROM {$actions} WHERE group_id = %d LIMIT %d", $group, $batch ) ) );
+			if ( $ids ) {
+				$list = implode( ',', $ids );
+				$wpdb->query( "DELETE FROM {$logs} WHERE action_id IN ({$list})" );
+				$wpdb->query( "DELETE FROM {$actions} WHERE action_id IN ({$list})" );
+			}
+			$more = count( $ids ) >= $batch;
+		} while ( $more );
+		$wpdb->delete( $groups, array( 'group_id' => $group ), array( '%d' ) );
+		// phpcs:enable
+	}
+
+	/**
 	 * Whether the hook has a recurring event.
 	 *
 	 * @param string $hook The action hook.

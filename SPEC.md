@@ -539,7 +539,7 @@ Edge cases to test, each with its expected result: a page with two elements clas
 - **Activate** (first activation and every reactivation alike): creates the two tables if they are missing and verifies them, sets `perfab_db_version`, rebuilds the map from the tests table (an empty string when there are no tests), and schedules `CheckJob` when a test is `running`, otherwise nothing. Makes no request and shows no notice.
 - **Upgrade:** versioned, idempotent migrations keyed on `perfab_db_version` (CORE C12); v0.1 is the first version.
 - **Deactivate:** unschedules `CheckJob` and changes nothing else: tests stay `running` in the table, and the check resumes on reactivation, when Activate (above) reschedules it. While the plugin is off, a page with the block shows version A (the saved markup hides B), a page with class-marked versions shows both, and nothing is counted; the foot of our screen warns about this beforehand (F8).
-- **Uninstall:** drops both tables, deletes every option, the event log and the schedule. With "Keep data" ticked, the two tables, the event log and `perfab_keep_data` stay, and reinstalling rebuilds the map from the tests table on activation (above). Post content, the block's markup included, is never touched.
+- **Uninstall:** drops both tables, deletes every option, the event log and the schedule (on Action Scheduler, its rows and group too). With "Keep data" ticked, the two tables, the event log and `perfab_keep_data` stay, and reinstalling rebuilds the map from the tests table on activation (above). Post content, the block's markup included, is never touched.
 - **Multisite:** as §11; uninstall walks the sites 100 at a time.
 
 ## 15. Open questions

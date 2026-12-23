@@ -178,6 +178,7 @@ final class Lifecycle {
 			delete_option( 'perfab_keep_data' );
 		}
 		self::unschedule_check();
+		Core\Jobs::remove_group();
 		delete_option( 'perfab_lock_check' );
 		delete_option( 'perfab_pages' );
 		delete_option( 'perfab_db_version' );
