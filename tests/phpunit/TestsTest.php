@@ -196,6 +196,9 @@ class TestsTest extends WP_UnitTestCase {
 		$id = $this->insert( 42 );
 		$this->assertTrue( Tests::update_status( $id, 'draft', 'running' ) );
 		$this->assertFalse( Tests::update_status( $id, 'draft', 'running' ) );
+		// A stale "from" must not move a test that has already moved on: this changes a real row, so only the condition stops it.
+		$this->assertFalse( Tests::update_status( $id, 'draft', 'complete' ) );
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
 	}
 
 	public function test_the_map_follows_every_write() {
@@ -247,5 +250,67 @@ class TestsTest extends WP_UnitTestCase {
 		$this->assertCount( 20, $rows );
 		$this->assertSame( 100, $rows[0]['id'] );
 		$this->assertCount( 20, Tests::list( 'running', 5 ) );
+	}
+
+	/**
+	 * Make the next statement of one kind on the tests table invalid, as a failing database would.
+	 *
+	 * @param string $verb INSERT or UPDATE.
+	 */
+	private function fail_next( string $verb ): void {
+		$table = Lifecycle::tests_table();
+		$armed = true;
+		add_filter(
+			'query',
+			function ( $sql ) use ( &$armed, $verb, $table ) {
+				if ( $armed && preg_match( '/^\s*' . $verb . '\s+(INTO\s+)?`' . preg_quote( $table, '/' ) . '`/i', $sql ) ) {
+					$armed = false;
+					return 'PERFAB NOT SQL';
+				}
+				return $sql;
+			}
+		);
+	}
+
+	public function test_a_failed_insert_saves_nothing_and_leaves_the_map() {
+		global $wpdb;
+		$this->insert( 42 );
+		Tests::rebuild_map();
+		$map = get_option( 'perfab_pages' );
+		$this->fail_next( 'INSERT' );
+
+		$suppress = $wpdb->suppress_errors( true );
+		$result   = Tests::create( $this->input( $this->page() ) );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'perfab_db_error', $result->get_error_code() );
+		$this->assertCount( 1, Tests::list() );
+		$this->assertSame( $map, get_option( 'perfab_pages' ) );
+	}
+
+	public function test_a_failed_update_changes_nothing_and_leaves_the_map() {
+		global $wpdb;
+		$id     = Tests::create( $this->input( $this->page() ) );
+		$before = Tests::get( $id );
+		$map    = get_option( 'perfab_pages' );
+		$this->fail_next( 'UPDATE' );
+
+		$suppress = $wpdb->suppress_errors( true );
+		$result   = Tests::update( $id, $this->input( $this->page(), array( 'name' => 'Changed' ) ) );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'perfab_db_error', $result->get_error_code() );
+		$this->assertSame( $before, Tests::get( $id ) );
+		$this->assertSame( $map, get_option( 'perfab_pages' ) );
+	}
+
+	public function test_deleting_a_missing_test_returns_false_and_keeps_the_map() {
+		$this->insert( 42 );
+		Tests::rebuild_map();
+		$map = get_option( 'perfab_pages' );
+		$this->assertFalse( Tests::delete( 999999 ) );
+		$this->assertSame( $map, get_option( 'perfab_pages' ) );
 	}
 }
