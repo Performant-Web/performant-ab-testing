@@ -359,6 +359,7 @@ check_built_script() {
 		rm -rf build
 		cmd=$(npm pkg get scripts.build | sed "s/^\"//; s/\"\$//; s/ && cp .*//")
 		PATH="$PWD/node_modules/.bin:$PATH" sh -c "$cmd"
+		echo "toolchain: wp-scripts $(sed -n "s/.*\"version\": \"\(.*\)\".*/\1/p;1q" node_modules/@wordpress/scripts/package.json), built $(wc -c <build/inline.min.js) bytes, committed $(wc -c <assets/inline.min.js) bytes"
 		status=0
 		cmp build/inline.min.js assets/inline.min.js || status=$?
 		rm -rf build
@@ -366,7 +367,7 @@ check_built_script() {
 	if [ "$STATUS" = 0 ]; then
 		report PASS "Built script" "assets/inline.min.js is the build of its source" "$SECS"
 	elif grep -q 'differ:' "$LOGS/built-script.log"; then
-		report FAIL "Built script" "differs from assets/src/inline.js: run npm run build and commit assets/inline.min.js" "$SECS"
+		report FAIL "Built script" "differs from assets/src/inline.js: run npm run build and commit assets/inline.min.js; $(grep -m1 '^toolchain:' "$LOGS/built-script.log")" "$SECS"
 	else
 		report FAIL "Built script" "the build failed: $(tail -n1 "$LOGS/built-script.log")" "$SECS"
 	fi
