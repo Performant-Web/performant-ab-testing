@@ -85,6 +85,8 @@ Suggested privacy-policy text, offered in WordPress's privacy guide:
 
 == For developers ==
 
+Source: the inline script `assets/inline.min.js` is built from `assets/src/inline.js`, at https://github.com/Performant-Web/performant-ab-testing/blob/main/assets/src/inline.js (build with `npm run build`).
+
 Filters:
 
 * `perfab_capability` (string, default `manage_options`): the capability needed to use the plugin's screen and its routes.

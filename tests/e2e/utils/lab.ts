@@ -20,9 +20,17 @@ export async function fixedDraws( page: Page, list: number[] = STANDARD_DRAWS ):
 	}, list );
 }
 
-/** A browser context with the lab's user agent. The global config is not changed. */
+/**
+ * Wait until everything the page already queued has reached the network, without a sleep: a same-origin
+ * round trip, which the browser sends after the beacons queued before it. Use it before asserting that nothing was sent.
+ */
+export async function settled( page: Page ): Promise< void > {
+	await page.evaluate( () => fetch( location.href, { method: 'HEAD', cache: 'no-store' } ).then( () => undefined ) );
+}
+
+/** A logged-out browser context with the lab's user agent. The global config is not changed. */
 export async function labContext( browser: Browser ): Promise< BrowserContext > {
-	return browser.newContext( { userAgent: LAB_USER_AGENT } );
+	return browser.newContext( { userAgent: LAB_USER_AGENT, storageState: { cookies: [], origins: [] } } );
 }
 
 export type LabPages = { classic: { id: number; link: string }; landing: { id: number; link: string } };

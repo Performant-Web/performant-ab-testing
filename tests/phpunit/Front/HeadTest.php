@@ -25,9 +25,12 @@ class HeadTest extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		$this->page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		// A running test with no row (these tests use no table) prints no script; keep the lookup's error out of the output.
+		$GLOBALS['wpdb']->suppress_errors( true );
 	}
 
 	public function tear_down() {
+		$GLOBALS['wpdb']->suppress_errors( false );
 		remove_all_filters( 'perfab_print' );
 		delete_option( 'perfab_pages' );
 		parent::tear_down();
