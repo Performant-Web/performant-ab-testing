@@ -9,8 +9,8 @@
 	"scripts": {
 		"env": "wp-env",
 		"test:php": "wp-env run tests-cli --env-cwd=wp-content/plugins/performant-ab-testing vendor/bin/phpunit",
-		"build": "wp-scripts build assets/src/inline.js --output-path=assets --output-filename=inline.min.js",
-		"test:js": "wp-scripts test-unit-js --roots=tests/js",
+		"build": "wp-scripts build assets/src/inline.js --output-path=build --output-filename=inline.min.js && cp build/inline.min.js assets/inline.min.js",
+		"test:js": "node --test tests/js/*.test.js",
 		"test:e2e": "playwright test",
 		"dist": "rm -rf dist && mkdir -p dist/performant-ab-testing && rsync -a --exclude-from=.distignore ./ dist/performant-ab-testing/"
 	},
