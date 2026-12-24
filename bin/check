@@ -359,7 +359,7 @@ check_built_script() {
 		rm -rf build
 		cmd=$(npm pkg get scripts.build | sed "s/^\"//; s/\"\$//; s/ && cp .*//")
 		PATH="$PWD/node_modules/.bin:$PATH" sh -c "$cmd"
-		echo "toolchain: wp-scripts $(sed -n "s/.*\"version\": \"\(.*\)\".*/\1/p;1q" node_modules/@wordpress/scripts/package.json), built $(wc -c <build/inline.min.js) bytes, committed $(wc -c <assets/inline.min.js) bytes"
+		echo "toolchain: wp-scripts $(sed -n "s/.*\"version\": \"\(.*\)\".*/\1/p" node_modules/@wordpress/scripts/package.json | head -n1), built $(wc -c <build/inline.min.js) bytes, committed $(wc -c <assets/inline.min.js) bytes"
 		status=0
 		cmp build/inline.min.js assets/inline.min.js || status=$?
 		rm -rf build
