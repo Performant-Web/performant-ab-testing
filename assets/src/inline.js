@@ -25,8 +25,36 @@ const messageFor = ( id, late, marksA, marksB, letter ) => {
 	return { t: id, e: 'view', v: letter };
 };
 
+/** What a click goal treats as a link or button. A link is an anchor with an href. */
+const CLICKABLE = 'a[href],button,input[type=submit],input[type=button],[role=button]';
+
+/** The goal area: the shown version's element or a goal element. <html> carries neither class. */
+const areaOf = ( id, letter ) => '.perfab-' + id + '-' + letter + ',.perfab-goal-' + id;
+
+/** Click goal: a link or button inside the goal area. */
+const clickHit = ( target, id, letter ) => {
+	const el = target.closest( CLICKABLE );
+	return !! el && !! el.closest( areaOf( id, letter ) );
+};
+
+/** Link goal: a link to a path of this site (target starts with /) or to an address starting with target. */
+const linkHit = ( target, wanted, host ) => {
+	const a = target.closest( 'a[href]' );
+	if ( ! a || ! wanted ) {
+		return false;
+	}
+	return '/' === wanted[ 0 ] ? a.host === host && 0 === a.pathname.indexOf( wanted ) : 0 === a.href.indexOf( wanted );
+};
+
+/** Form goal on submit: a plain form inside the goal area; Contact Form 7 reports by wpcf7mailsent. */
+const formHit = ( form, id, letter ) =>
+	!! form.closest( areaOf( id, letter ) ) && ! form.closest( '.wpcf7' );
+
+/** Form goal on wpcf7mailsent: from an element inside the goal area. */
+const mailSentHit = ( target, id, letter ) => !! target.closest( areaOf( id, letter ) );
+
 if ( typeof module !== 'undefined' && module.exports ) {
-	module.exports = { letterFor, messageFor };
+	module.exports = { letterFor, messageFor, clickHit, linkHit, formHit, mailSentHit };
 }
 
 /** @param {{u:string,i:number,g:string,t:string,n:number}} c The config. */
@@ -52,6 +80,28 @@ window.perfab = function ( c ) {
 		sent = true;
 		const m = messageFor( c.i, late, late ? 0 : count( 'a' ), late ? 0 : count( 'b' ), letter );
 		navigator.sendBeacon( c.u, JSON.stringify( m ) );
+		if ( 'view' === m.e ) {
+			listen();
+		}
+	};
+	// After a view, and only then: one conv per page view, sent as a beacon so a leaving click still counts.
+	const listen = () => {
+		let done = false;
+		const hit = ( on, test ) =>
+			d.addEventListener( on, ( e ) => {
+				if ( ! done && e.target.closest && test( e.target ) ) {
+					done = true;
+					navigator.sendBeacon( c.u, JSON.stringify( { t: c.i, e: 'conv', v: letter } ) );
+				}
+			}, true );
+		if ( 'click' === c.g ) {
+			hit( 'click', ( el ) => clickHit( el, c.i, letter ) );
+		} else if ( 'link' === c.g ) {
+			hit( 'click', ( el ) => linkHit( el, c.t, location.host ) );
+		} else if ( 'form' === c.g ) {
+			hit( 'submit', ( el ) => formHit( el, c.i, letter ) );
+			hit( 'wpcf7mailsent', ( el ) => mailSentHit( el, c.i, letter ) );
+		}
 	};
 	const parsed = () => {
 		report();
