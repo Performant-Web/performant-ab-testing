@@ -268,12 +268,29 @@ class JobsTest extends WP_UnitTestCase {
 		);
 		$this->assertTrue( Jobs::check() );
 		$this->assertSame( 3, $reads );
-		// SPEC §10 says at most 4 a test (the read of the test, its update, the map's read and write). A moved test
-		// also costs the events log (2) and the has-running read (1), so 7 a test is what holds today; the gap
-		// to 4 is its own issue, and this bound is the one to tighten when it is closed.
-		$this->assertLessThanOrEqual( 7 * 100 + 5, $others );
+		// SPEC §10: at most 4 a test (the conditional update, the map's read and write, the event-log write),
+		// plus at most 5 a run for the lock, the state write and the schedule.
+		$this->assertLessThanOrEqual( 4 * 100 + 5, $others );
 		$this->assertGreaterThanOrEqual( 4 * 100, $others );
 		$complete = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Lifecycle::tests_table() . "` WHERE status = 'complete'" ); // phpcs:ignore WordPress.DB
 		$this->assertSame( 100, $complete );
+	}
+
+	public function test_a_check_that_moves_the_last_running_test_unschedules_the_job() {
+		$id = $this->running( 100, 100, 100 );
+		Schedule::schedule( Lifecycle::CHECK_HOOK );
+		$this->assertTrue( Jobs::check() );
+		$this->assertSame( 'complete', Tests::get( $id )['status'] );
+		$this->assertFalse( Schedule::is_scheduled( Lifecycle::CHECK_HOOK ) );
+	}
+
+	public function test_a_check_that_leaves_a_test_running_keeps_the_job() {
+		$done    = $this->running( 100, 100, 100 );
+		$running = $this->running( 100, 1, 1 );
+		Schedule::schedule( Lifecycle::CHECK_HOOK );
+		$this->assertTrue( Jobs::check() );
+		$this->assertSame( 'complete', Tests::get( $done )['status'] );
+		$this->assertSame( 'running', Tests::get( $running )['status'] );
+		$this->assertTrue( Schedule::is_scheduled( Lifecycle::CHECK_HOOK ) );
 	}
 }
