@@ -17,6 +17,13 @@ use WP_UnitTestCase;
  */
 class TestsTest extends WP_UnitTestCase {
 
+	/**
+	 * True from fail_next() until its statement has been rewritten.
+	 *
+	 * @var bool
+	 */
+	private $fault_pending = false;
+
 	public function set_up() {
 		parent::set_up();
 		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
@@ -31,6 +38,12 @@ class TestsTest extends WP_UnitTestCase {
 		remove_all_filters( 'perfab_max_tests' );
 		$this->wipe();
 		parent::tear_down();
+		// A fault that never met its statement would make the test prove nothing.
+		$missed              = $this->fault_pending;
+		$this->fault_pending = false;
+		if ( $missed ) {
+			$this->fail( 'fail_next matched nothing' );
+		}
 	}
 
 	private function wipe(): void {
@@ -258,18 +271,18 @@ class TestsTest extends WP_UnitTestCase {
 	 * @param string $verb INSERT or UPDATE.
 	 */
 	private function fail_next( string $verb ): void {
-		$table = Lifecycle::tests_table();
-		$armed = true;
-		add_filter(
-			'query',
-			function ( $sql ) use ( &$armed, $verb, $table ) {
-				if ( $armed && preg_match( '/^\s*' . $verb . '\s+(INTO\s+)?`' . preg_quote( $table, '/' ) . '`/i', $sql ) ) {
-					$armed = false;
-					return 'PERFAB NOT SQL';
-				}
-				return $sql;
+		$table               = Lifecycle::tests_table();
+		$this->fault_pending = true;
+		$fault               = function ( $sql ) use ( &$fault, $verb, $table ) {
+			if ( preg_match( '/^\s*' . $verb . '\s+(INTO\s+)?`' . preg_quote( $table, '/' ) . '`/i', $sql ) ) {
+				// Remove itself, so later queries in the test are not broken too.
+				remove_filter( 'query', $fault );
+				$this->fault_pending = false;
+				return 'PERFAB NOT SQL';
 			}
-		);
+			return $sql;
+		};
+		add_filter( 'query', $fault );
 	}
 
 	public function test_a_failed_insert_saves_nothing_and_leaves_the_map() {
@@ -310,6 +323,8 @@ class TestsTest extends WP_UnitTestCase {
 		$this->insert( 42 );
 		Tests::rebuild_map();
 		$map = get_option( 'perfab_pages' );
+		// Stale on purpose: a rebuild after the failed delete would now add 43, so the map shows it.
+		$this->insert( 43 );
 		$this->assertFalse( Tests::delete( 999999 ) );
 		$this->assertSame( $map, get_option( 'perfab_pages' ) );
 	}
