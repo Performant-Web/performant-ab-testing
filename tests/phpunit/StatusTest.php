@@ -152,28 +152,29 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( '2 tests running.', $this->header( array( array( $this->test_row( 1 ), $this->counts( array( 'view_a' => 1 ) ) ), array( $this->test_row( 2 ), $this->counts( array( 'view_a' => 1 ) ) ) ) )['text'] );
 	}
 
+	/**
+	 * Each adjacent pair of the first lines: where both apply, the higher one's text is shown.
+	 */
 	public function test_higher_line_wins(): void {
-		$both = self::c( missing: 5, late: 30 );
-		$this->assertSame( 'red', $this->header( array( array( $this->test_row( 1 ), $this->counts( $both ) ) ), array() )['colour'] );
-		$this->assertStringStartsWith( 'The automatic check failed', $this->header( array( array( $this->test_row( 1 ), $this->counts( $both ) ) ), self::state( '', 'x' ) )['text'] );
-		$this->assertStringStartsWith( 'The plugin\'s tables', $this->header( array(), self::state( 'a', 'b' ) )['text'] );
+		$tables_and_check = self::state( 'a', 'b' );
+		$this->assertSame( 'The plugin\'s tables could not be created: a', $this->header( array(), $tables_and_check )['text'] );
 
-		// Late beats no-count; no-count beats stale; stale beats uneven; uneven beats the cap.
-		$late_and_stale = $this->header(
-			array(
-				array( $this->test_row( 1, 'running', 120 ), $this->counts( self::c( late: 30, view_a: 200, view_b: 200 ) ) ),
-				array( $this->test_row( 2, 'stopped' ), $this->counts( array( 'stale' => 1 ) ) ),
-			)
-		);
-		$this->assertStringContainsString( 'left out', $late_and_stale['text'] );
+		$missing_and_late = array( array( $this->test_row( 1 ), $this->counts( self::c( missing: 5, late: 30 ) ) ) );
 
+		$check_and_missing = $this->header( $missing_and_late, self::state( '', 'x' ) );
+		$this->assertSame( array( 'red', 'The automatic check failed: x. Tests may not stop on time until it works. It is tried again every 15 minutes and each time this screen opens; if this line stays, ask your host about the error.' ), array( $check_and_missing['colour'], $check_and_missing['text'] ) );
+
+		$missing_over_late = $this->header( $missing_and_late );
+		$this->assertSame( array( 'red', 'The two versions of "Test 1" were not found on Page not found. Add the A/B Test block there, or the classes perfab-1-a and perfab-1-b.' ), array( $missing_over_late['colour'], $missing_over_late['text'] ) );
+
+		// Late and no-count cannot both hold: late needs 20 or more counted, and no-count needs every count at 0.
 		$nocount_and_stale = $this->header(
 			array(
 				array( $this->test_row( 1, 'running', 120 ), $this->counts() ),
 				array( $this->test_row( 2, 'stopped' ), $this->counts( array( 'stale' => 1 ) ) ),
 			)
 		);
-		$this->assertStringContainsString( 'No page view', $nocount_and_stale['text'] );
+		$this->assertSame( array( 'amber', 'No page view of "Test 1" has been counted since it started. Open the page in a private window and look for perfab-js in its source. If it isn\'t there, clear your page cache.' ), array( $nocount_and_stale['colour'], $nocount_and_stale['text'] ) );
 
 		$stale_and_uneven = $this->header(
 			array(
@@ -181,14 +182,29 @@ class StatusTest extends WP_UnitTestCase {
 				array( $this->test_row( 2, 'stopped' ), $this->counts( array( 'stale' => 1 ) ) ),
 			)
 		);
-		$this->assertStringContainsString( 'cached copy', $stale_and_uneven['text'] );
+		$this->assertSame( array( 'amber', 'A cached copy of Page not found is still running "Test 2": 1 page views since it ended. Clear your page cache and CDN, then press Check again.' ), array( $stale_and_uneven['colour'], $stale_and_uneven['text'] ) );
+	}
 
-		$uneven_and_cap = $this->header( array( array( $this->test_row( 1 ), $this->counts( self::c( view_a: 2800, view_b: 2501 ) ) ) ), array(), 1 );
-		$this->assertStringContainsString( 'equal traffic', $uneven_and_cap['text'] );
+	/**
+	 * The traffic lines: uneven over slow, slow over the cap, the cap over the running line.
+	 */
+	public function test_higher_line_wins_on_traffic(): void {
+		// 200 and 100 views is a split of 33, above 10.828. At this pace it would also need about 241 days, so slow applies too.
+		$uneven_and_slow = $this->header( array( array( $this->test_row( 1, 'running', 10 * 24 * 60 ), $this->counts( self::c( view_a: 200, view_b: 100 ) ) ) ) );
+		$this->assertSame( array( 'amber', 'The two versions of "Test 1" are not getting equal traffic (A: 200, B: 100). A cache or an optimisation plugin is treating them differently.' ), array( $uneven_and_slow['colour'], $uneven_and_slow['text'] ) );
 
 		$slow_and_cap = $this->header( array( array( $this->test_row( 1, 'running', 10 * 24 * 60 ), $this->counts( self::c( view_a: 100, view_b: 100 ) ) ) ), array(), 1 );
-		$this->assertStringContainsString( 'At this pace', $slow_and_cap['text'] );
-		$this->assertStringContainsString( 'limit', $this->header( array( array( $this->test_row( 1 ), $this->counts( array( 'view_a' => 1 ) ) ) ), array(), 1 )['text'] );
+		$this->assertSame( array( 'amber', 'At this pace "Test 1" needs about 241 more days, and tests stop after 90. End it and pick a bigger lift or a busier page.' ), array( $slow_and_cap['colour'], $slow_and_cap['text'] ) );
+
+		$uneven_and_cap = $this->header( array( array( $this->test_row( 1 ), $this->counts( self::c( view_a: 2800, view_b: 2501 ) ) ) ), array(), 1 );
+		$this->assertSame( array( 'amber', 'The two versions of "Test 1" are not getting equal traffic (A: 2,800, B: 2,501). A cache or an optimisation plugin is treating them differently.' ), array( $uneven_and_cap['colour'], $uneven_and_cap['text'] ) );
+
+		$cap_and_green = $this->header( array( array( $this->test_row( 1 ), $this->counts( array( 'view_a' => 1 ) ) ) ), array(), 1 );
+		$this->assertSame( array( 'amber', '1 tests is the limit. Delete a test you no longer need.' ), array( $cap_and_green['colour'], $cap_and_green['text'] ) );
+
+		// Grey shows only when nothing runs, so it cannot hold beside a running test. The nearest case: a running test beside a draft, where green wins.
+		$green_and_grey = $this->header( array( array( $this->test_row( 1 ), $this->counts( array( 'view_a' => 1 ) ) ), array( $this->test_row( 2, 'draft' ), $this->counts() ) ) );
+		$this->assertSame( array( 'green', '1 test running.' ), array( $green_and_grey['colour'], $green_and_grey['text'] ) );
 	}
 
 	public function test_late_needs_more_than_five_percent(): void {
