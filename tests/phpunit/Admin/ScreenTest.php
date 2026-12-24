@@ -330,6 +330,22 @@ class ScreenTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_the_filter_counts_and_rows_newest_first_for_three_statuses(): void {
+		$this->make( 0, 'Draft one' );
+		$running = $this->make( 0, 'Running one' );
+		$done    = $this->make( 0, 'Done one' );
+		Tests::update_status( $running, 'draft', 'running' );
+		$this->finish( $done, 'complete', 'tie' );
+		$out = $this->output();
+		$this->assertStringContainsString( 'All <span class="count">(3)</span>', $out );
+		$this->assertStringContainsString( 'Draft <span class="count">(1)</span>', $out );
+		$this->assertStringContainsString( 'Running <span class="count">(1)</span>', $out );
+		$this->assertStringContainsString( 'Complete <span class="count">(1)</span>', $out );
+		$this->assertStringContainsString( 'Stopped early <span class="count">(0)</span>', $out );
+		$this->assertLessThan( strpos( $out, 'Running one' ), strpos( $out, 'Done one' ) );
+		$this->assertLessThan( strpos( $out, 'Draft one' ), strpos( $out, 'Running one' ) );
+	}
+
 	public function test_the_result_column(): void {
 		$stopped = $this->make( 0, 'Stopped one' );
 		$this->finish( $stopped, 'stopped', 'early', 'a', self::EARLY );
