@@ -154,6 +154,38 @@ add_action(
 	0
 );
 
+/**
+ * The count callback's time: the route /performant-ab/v1/count only, from before its callback to after it.
+ * It changes nothing in the answer. The last value is kept in the state and read by GET /count-ms.
+ */
+$GLOBALS['abtestlab_count_start'] = null;
+add_filter(
+	'rest_request_before_callbacks',
+	static function ( $response, $handler, $request ) {
+		if ( '/performant-ab/v1/count' === $request->get_route() ) {
+			$GLOBALS['abtestlab_count_start'] = hrtime( true );
+		}
+		return $response;
+	},
+	10,
+	3
+);
+add_filter(
+	'rest_request_after_callbacks',
+	static function ( $response, $handler, $request ) {
+		if ( null !== $GLOBALS['abtestlab_count_start'] && '/performant-ab/v1/count' === $request->get_route() ) {
+			$ms                               = ( hrtime( true ) - $GLOBALS['abtestlab_count_start'] ) / 1e6;
+			$GLOBALS['abtestlab_count_start'] = null;
+			$state                            = abtestlab_state();
+			$state['count_ms']                = $ms;
+			abtestlab_save( $state );
+		}
+		return $response;
+	},
+	10,
+	3
+);
+
 add_action(
 	'rest_api_init',
 	static function () {
@@ -194,6 +226,15 @@ add_action(
 				'methods'             => 'GET',
 				'permission_callback' => $can,
 				'callback'            => static fn() => array( 'calls' => abtestlab_state()['spies'] ),
+			)
+		);
+		register_rest_route(
+			'abtestlab/v1',
+			'/count-ms',
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => $can,
+				'callback'            => static fn() => array( 'ms' => (float) ( abtestlab_state()['count_ms'] ?? -1 ) ),
 			)
 		);
 		register_rest_route(

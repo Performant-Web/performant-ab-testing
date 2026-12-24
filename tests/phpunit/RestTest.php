@@ -169,6 +169,9 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertNotSame( $old, $new );
 		$this->assertSame( array( $old, $new ), $seen->getArrayCopy() );
 		$this->assertCount( 3, $this->purge_entries() );
+		$entries = array_filter( explode( ',', (string) get_option( 'perfab_pages' ) ) );
+		$this->assertContains( "{$new}:{$data['id']}:da", $entries );
+		$this->assertEmpty( array_filter( $entries, static fn( string $e ): bool => str_starts_with( $e, "{$old}:" ) ) );
 	}
 
 	public function test_editing_the_name_alone_purges_nothing(): void {

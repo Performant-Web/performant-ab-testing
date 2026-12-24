@@ -28,6 +28,8 @@ test.describe( 'A/B lab', () => {
 		await labTearDown( requestUtils );
 	} );
 
+	// The four Math.random() calls assume no page script draws before them. That holds
+	// because the lab pages print no script of ours while this test runs.
 	test( 'fixed draws return 0.2, 0.7, 0.2, 0.7', async ( { browser } ) => {
 		const context = await labContext( browser );
 		const page = await context.newPage();
@@ -76,10 +78,13 @@ test.describe( 'A/B lab', () => {
 	test( 'spies record purge calls and seed-test makes a running test', async ( { page, requestUtils } ) => {
 		await labState( requestUtils, { clear_spies: true } );
 		await page.goto( '/wp-admin/' );
-		await page.evaluate( () => undefined );
 		testsCli( `wp eval 'clean_post_cache( ${ pages.classic.id } );'` );
 		const calls = ( await labSpies( requestUtils ) ).filter( ( c ) => c.name === 'clean_post_cache' );
 		expect( calls ).toEqual( [ { name: 'clean_post_cache', post_id: pages.classic.id } ] );
+
+		await labPageChanged( requestUtils, pages.classic.id );
+		const changed = ( await labSpies( requestUtils ) ).filter( ( c ) => c.name === 'perfab_page_changed' );
+		expect( changed ).toEqual( [ { name: 'perfab_page_changed', post_id: pages.classic.id } ] );
 
 		const test1 = await seedTest( requestUtils, { post_id: pages.landing.id, status: 'running' } );
 		expect( test1.status ).toBe( 'running' );

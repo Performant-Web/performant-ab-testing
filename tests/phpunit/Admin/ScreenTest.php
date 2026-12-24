@@ -125,6 +125,17 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Row 1<', $out );
 	}
 
+	public function test_a_page_past_the_last_shows_the_last_page(): void {
+		for ( $i = 1; $i <= 21; $i++ ) {
+			$this->make( 0, "Row {$i}" );
+		}
+		$_GET['paged'] = '9';
+		$out           = $this->output();
+		$this->assertSame( 1, substr_count( $out, '<strong>' ) );
+		$this->assertStringContainsString( 'Row 1<', $out );
+		$this->assertStringContainsString( 'tablenav-pages', $out );
+	}
+
 	public function test_a_status_without_tests(): void {
 		$this->make();
 		$_GET['status'] = 'running';
@@ -317,6 +328,22 @@ class ScreenTest extends WP_UnitTestCase {
 		foreach ( array( 'show', 'reset', 'delete' ) as $action ) {
 			$this->assertStringNotContainsString( 'data-perfab-action="' . $action . '"', $out );
 		}
+	}
+
+	public function test_the_filter_counts_and_rows_newest_first_for_three_statuses(): void {
+		$this->make( 0, 'Draft one' );
+		$running = $this->make( 0, 'Running one' );
+		$done    = $this->make( 0, 'Done one' );
+		Tests::update_status( $running, 'draft', 'running' );
+		$this->finish( $done, 'complete', 'tie' );
+		$out = $this->output();
+		$this->assertStringContainsString( 'All <span class="count">(3)</span>', $out );
+		$this->assertStringContainsString( 'Draft <span class="count">(1)</span>', $out );
+		$this->assertStringContainsString( 'Running <span class="count">(1)</span>', $out );
+		$this->assertStringContainsString( 'Complete <span class="count">(1)</span>', $out );
+		$this->assertStringContainsString( 'Stopped early <span class="count">(0)</span>', $out );
+		$this->assertLessThan( strpos( $out, 'Running one' ), strpos( $out, 'Done one' ) );
+		$this->assertLessThan( strpos( $out, 'Draft one' ), strpos( $out, 'Running one' ) );
 	}
 
 	public function test_the_result_column(): void {
