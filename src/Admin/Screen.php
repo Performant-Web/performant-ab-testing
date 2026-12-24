@@ -124,6 +124,8 @@ final class Screen {
 		$by_status = array_count_values( array_map( 'strval', array_column( $all, 'status' ) ) );
 		$total     = count( $all );
 		$shown     = '' === $status ? $total : ( $by_status[ $status ] ?? 0 );
+		// A page past the last one shows the last page, so the list is never empty while tests match.
+		$paged = min( $paged, max( 1, (int) ceil( $shown / self::PER_PAGE ) ) );
 
 		echo '<div class="wrap perfab"><h1 class="wp-heading-inline">' . esc_html__( 'A/B Tests', 'performant-ab-testing' ) . '</h1> ';
 		if ( $total >= Tests::max() ) {

@@ -125,6 +125,17 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Row 1<', $out );
 	}
 
+	public function test_a_page_past_the_last_shows_the_last_page(): void {
+		for ( $i = 1; $i <= 21; $i++ ) {
+			$this->make( 0, "Row {$i}" );
+		}
+		$_GET['paged'] = '9';
+		$out           = $this->output();
+		$this->assertSame( 1, substr_count( $out, '<strong>' ) );
+		$this->assertStringContainsString( 'Row 1<', $out );
+		$this->assertStringContainsString( 'tablenav-pages', $out );
+	}
+
 	public function test_a_status_without_tests(): void {
 		$this->make();
 		$_GET['status'] = 'running';
