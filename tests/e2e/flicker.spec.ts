@@ -1,6 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { testsCli } from './utils/debug-log';
-import { fixedDraws, labContext, labMarkPage, labPageChanged, labSetUp, labState, labTearDown, seedTest, type LabPages } from './utils/lab';
+import { fixedDraws, labContext, settled, labMarkPage, labPageChanged, labSetUp, labState, labTearDown, seedTest, type LabPages } from './utils/lab';
 
 // F3: the inline script shows a version before the first paint, never shifts the layout, and fails safe.
 test.describe( 'No flicker', () => {
@@ -102,7 +102,7 @@ test.describe( 'No flicker', () => {
 		page.on( 'request', ( r ) => r.url().includes( 'performant-ab/v1/count' ) && bodies.push( r.postData() ?? '' ) );
 		await page.goto( pages.landing.link );
 		await expect( page.locator( `.perfab-${ id }-a` ).first() ).toBeVisible();
-		await page.waitForTimeout( 500 );
+		await settled( page );
 		expect( await page.evaluate( () => document.documentElement.className ) ).not.toContain( 'perfab-show' );
 		expect( bodies ).toEqual( [ JSON.stringify( { t: id, e: 'late' } ) ] );
 		await labState( requestUtils, { delay: false } );
@@ -115,7 +115,7 @@ test.describe( 'No flicker', () => {
 		page.on( 'request', ( r ) => r.url().includes( 'performant-ab/v1/count' ) && counted.push( r.url() ) );
 		await page.goto( pages.landing.link );
 		await expect( page.locator( `.perfab-${ id }-b` ).first() ).toBeVisible();
-		await page.waitForTimeout( 500 );
+		await settled( page );
 		expect( counted ).toHaveLength( 0 );
 	} );
 } );

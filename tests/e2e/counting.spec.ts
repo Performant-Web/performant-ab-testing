@@ -1,6 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { testsCli } from './utils/debug-log';
-import { fixedDraws, labContext, labMarkPage, labSetUp, labTearDown, seedTest, type LabPages } from './utils/lab';
+import { fixedDraws, labContext, settled, labMarkPage, labSetUp, labTearDown, seedTest, type LabPages } from './utils/lab';
 
 // F4, the sender: exactly one of late, missing or view, once the page is parsed and visible.
 test.describe( 'Counting page views', () => {
@@ -47,7 +47,7 @@ test.describe( 'Counting page views', () => {
 			Object.defineProperty( document, 'visibilityState', { configurable: true, get: () => ( ( window as never as { __v: string } ).__v ?? 'hidden' ) } );
 		} );
 		await page.goto( pages.landing.link );
-		await page.waitForTimeout( 500 );
+		await settled( page );
 		expect( bodies ).toHaveLength( 0 );
 		await page.evaluate( () => {
 			( window as never as { __v: string } ).__v = 'visible';
@@ -55,7 +55,7 @@ test.describe( 'Counting page views', () => {
 			document.dispatchEvent( new Event( 'visibilitychange' ) );
 		} );
 		await expect.poll( () => bodies.length ).toBe( 1 );
-		await page.waitForTimeout( 300 );
+		await settled( page );
 		expect( bodies ).toHaveLength( 1 );
 		await context.close();
 	} );
