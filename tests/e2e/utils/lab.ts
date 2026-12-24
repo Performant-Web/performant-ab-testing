@@ -20,9 +20,9 @@ export async function fixedDraws( page: Page, list: number[] = STANDARD_DRAWS ):
 	}, list );
 }
 
-/** A browser context with the lab's user agent. The global config is not changed. */
+/** A logged-out browser context with the lab's user agent. The global config is not changed. */
 export async function labContext( browser: Browser ): Promise< BrowserContext > {
-	return browser.newContext( { userAgent: LAB_USER_AGENT } );
+	return browser.newContext( { userAgent: LAB_USER_AGENT, storageState: { cookies: [], origins: [] } } );
 }
 
 export type LabPages = { classic: { id: number; link: string }; landing: { id: number; link: string } };

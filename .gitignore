@@ -10,3 +10,4 @@
 .phpunit.cache/
 /.dev.state
 /.check-logs/
+assets/*.asset.php

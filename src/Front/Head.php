@@ -7,6 +7,8 @@
 
 namespace Performant\AbTesting\Front;
 
+use Performant\AbTesting\Tests;
+
 /**
  * Prints one style tag on wp_head. Runs no query, sets no header, reads no cookie or user agent.
  */
@@ -40,6 +42,65 @@ final class Head {
 			$rules .= self::rule( $id, $test['status'], $test['shown'], $preview );
 		}
 		echo '<style id="perfab-css" data-no-optimize="1">' . $rules . '</style>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from integers and fixed text.
+		self::print_script( $post_id, $tests, $preview );
+	}
+
+	/**
+	 * Print the inline script for the page's running test, unless a staff preview covers it.
+	 *
+	 * @param int                                              $post_id The queried post.
+	 * @param array<int, array{status: string, shown: string}> $tests   The tests bound to it.
+	 * @param array{id: int, version: string}|null             $preview The staff preview, if any.
+	 */
+	private static function print_script( int $post_id, array $tests, ?array $preview ): void {
+		$running = 0;
+		foreach ( $tests as $id => $test ) {
+			if ( 'r' === $test['status'] && ( null === $preview || $preview['id'] !== $id ) ) {
+				$running = $id;
+				break;
+			}
+		}
+		if ( $running <= 0 ) {
+			return;
+		}
+		$row  = Tests::get( $running );
+		$code = file_get_contents( PERFAB_DIR . '/assets/inline.min.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file of ours.
+		if ( null === $row || false === $code ) {
+			return;
+		}
+		foreach ( array( 'litespeed_optimize_js_excludes', 'litespeed_optm_js_defer_exc', 'litespeed_optm_gm_js_exc' ) as $hook ) {
+			add_filter( $hook, array( self::class, 'exclude_script' ) );
+		}
+		$config = array(
+			'u' => self::count_address(),
+			'i' => $running,
+			'g' => (string) $row['goal'],
+			't' => 'link' === $row['goal'] ? (string) $row['goal_target'] : '',
+			'n' => current_user_can( 'edit_post', $post_id ) ? 1 : 0,
+		);
+		$json   = wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES );
+		echo '<script id="perfab-js" data-no-optimize="1" data-no-defer="1">' . trim( $code ) . 'perfab(' . $json . ');</script>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Our own file and JSON with tags escaped.
+	}
+
+	/**
+	 * Add our script's id to a cache plugin's list of exclusions.
+	 *
+	 * @param mixed $exclusions The plugin's list.
+	 * @return array<int, mixed>
+	 */
+	public static function exclude_script( $exclusions ): array {
+		$exclusions   = is_array( $exclusions ) ? $exclusions : array();
+		$exclusions[] = 'perfab-js';
+		return $exclusions;
+	}
+
+	/**
+	 * The count address without scheme or host: its path and, with plain permalinks, its query.
+	 */
+	private static function count_address(): string {
+		$parts = wp_parse_url( rest_url( 'performant-ab/v1/count' ) );
+		$path  = is_array( $parts ) ? ( $parts['path'] ?? '/' ) : '/';
+		return $path . ( is_array( $parts ) && isset( $parts['query'] ) ? '?' . $parts['query'] : '' );
 	}
 
 	/**
