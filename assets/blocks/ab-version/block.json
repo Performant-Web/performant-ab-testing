@@ -6,6 +6,7 @@
 	"category": "design",
 	"parent": [ "performant/ab-test" ],
 	"description": "One version of an A/B Test block.",
+	"editorScript": "perfab-block",
 	"textdomain": "performant-ab-testing",
 	"attributes": {
 		"version": { "type": "string", "enum": [ "a", "b" ], "default": "a" }
