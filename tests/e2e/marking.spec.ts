@@ -15,7 +15,8 @@ test.describe( 'Class marking', () => {
 
 	test.afterAll( async ( { requestUtils } ) => {
 		await labTearDown( requestUtils );
-		testsCli( 'wp option delete perfab_pages || true' );
+		// Delete this test's row and rebuild the map, so the option stays as a production site leaves it.
+		testsCli( `wp eval 'Performant\\AbTesting\\Tests::delete( ${ testId } ); Performant\\AbTesting\\Tests::rebuild_map();'` );
 	} );
 
 	test( 'logged out, one style hides B and no script is printed', async ( { browser } ) => {
