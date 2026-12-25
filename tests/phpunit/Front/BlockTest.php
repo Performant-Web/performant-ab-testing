@@ -104,4 +104,22 @@ class BlockTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-perfab-version="b" hidden', $out );
 		Block::register_blocks();
 	}
+
+	public function test_editor_script_is_registered_for_both_block_types(): void {
+		$deps = array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-element', 'wp-i18n', 'wp-api-fetch', 'wp-data' );
+		$this->assertTrue( wp_script_is( 'perfab-block', 'registered' ) );
+		$this->assertSame( $deps, wp_scripts()->registered['perfab-block']->deps );
+		$registry = \WP_Block_Type_Registry::get_instance();
+		foreach ( array( 'performant/ab-test', 'performant/ab-version' ) as $name ) {
+			$this->assertSame( array( 'perfab-block' ), $registry->get_registered( $name )->editor_script_handles );
+		}
+	}
+
+	public function test_front_end_request_enqueues_no_script_of_ours(): void {
+		$this->map( "{$this->page}:57:da" );
+		$this->go_to( get_permalink( $this->page ) );
+		do_blocks( $this->markup( 57 ) );
+		$this->assertFalse( wp_script_is( 'perfab-block', 'enqueued' ) );
+		$this->assertFalse( wp_script_is( 'perfab-block', 'done' ) );
+	}
 }

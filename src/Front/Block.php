@@ -26,6 +26,14 @@ final class Block {
 	 * Register both block types.
 	 */
 	public static function register_blocks(): void {
+		wp_register_script(
+			'perfab-block',
+			plugins_url( 'assets/block.min.js', PERFAB_FILE ), // @phpstan-ignore argument.type
+			array( 'wp-blocks', 'wp-block-editor', 'wp-components', 'wp-element', 'wp-i18n', 'wp-api-fetch', 'wp-data' ),
+			PERFAB_VERSION,
+			true
+		);
+		wp_set_script_translations( 'perfab-block', 'performant-ab-testing' );
 		register_block_type(
 			PERFAB_DIR . '/assets/blocks/ab-test',
 			array( 'render_callback' => array( self::class, 'render' ) )
