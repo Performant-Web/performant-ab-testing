@@ -79,6 +79,9 @@ export async function labMarkPage( requestUtils: RequestUtils, page: 'classic' |
 /** Remove the mu-plugin, its state and the lab pages. */
 export async function labTearDown( requestUtils: RequestUtils ): Promise< void > {
 	await requestUtils.deleteAllPages();
+	// Deleting a lab page ends its running test but leaves the row; a later spec (the screen's empty state, the
+	// large fixture's 100 tests against Tests::max()) needs the table empty, so remove what the lab seeded.
+	testsCli( `wp eval 'foreach ( \\Performant\\AbTesting\\Tests::list( "", 1, \\Performant\\AbTesting\\Tests::max() ) as $t ) { \\Performant\\AbTesting\\Tests::delete( (int) $t["id"] ); \\Performant\\AbTesting\\Counts::delete_for_test( (int) $t["id"] ); } \\Performant\\AbTesting\\Tests::rebuild_map();'` );
 	testsCli( `rm -f ${ LAB_PATH } && wp option delete abtestlab_state || true` );
 }
 
