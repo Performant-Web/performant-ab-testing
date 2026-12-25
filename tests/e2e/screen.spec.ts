@@ -7,6 +7,16 @@ import { testsCli } from './utils/debug-log';
 
 const TEST_NAME = 'Screen spec test';
 
+// What this spec may leave behind: its test, its page and its subscriber (scr*). Counted through WP-CLI after cleanup.
+function leftOver(): { tests: number; pages: number; users: number } {
+	const count = ( php: string ): number => Number( testsCli( `wp eval '${ php }'` ).trim() );
+	return {
+		tests: count( `echo count( array_filter( \\Performant\\AbTesting\\Tests::list( "", 1, \\Performant\\AbTesting\\Tests::max() ), fn( $t ) => "${ TEST_NAME }" === $t["name"] ) );` ),
+		pages: count( `echo count( get_posts( array( "post_type" => "page", "post_status" => "any", "title" => "Screen spec page", "numberposts" => -1 ) ) );` ),
+		users: count( `echo count( get_users( array( "search" => "scr*", "search_columns" => array( "user_login" ) ) ) );` ),
+	};
+}
+
 test.describe( 'Tools → A/B Tests', () => {
 	let pageId: number | undefined;
 	let userId: number | undefined;
@@ -19,6 +29,8 @@ test.describe( 'Tools → A/B Tests', () => {
 		if ( userId ) {
 			await requestUtils.rest( { method: 'DELETE', path: `/wp/v2/users/${ userId }`, params: { force: true, reassign: 1 } } );
 		}
+		// The self-check: a cleanup line that stops working fails this run, not a later one.
+		expect( leftOver() ).toEqual( { tests: 0, pages: 0, users: 0 } );
 	} );
 
 	test( 'lists tests; a subscriber gets no screen', async ( { page, requestUtils, playwright, baseURL } ) => {
