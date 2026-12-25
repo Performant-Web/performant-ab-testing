@@ -89,6 +89,9 @@ It is narrower than the others on purpose. It tests parts of one page and counts
 | *Sigmize:* a consent banner, or a connection to a consent tool | not doing: v0.1 stores and reads nothing in the browser, so it has nothing to register with such a tool | §13 |
 | *Split Test For Elementor:* form tracking, external link tracking | v0.1 | F4 |
 | *Split Test For Elementor:* tracking by URL reached | not doing (the page-goal row above) | — |
+| Adjustable split (50/50, 70/30, any ratio), the "later" row above | **v0.2**: any share of views for B from 10% to 90%, whole percents; the sample size and the uneven-traffic check follow the chosen share | F9 |
+| *Sigmize:* goals for scroll depth and time on page, the "later" part of the row above | **v0.2**: a scroll goal (10 to 100 percent of the page) and a time goal (5 to 600 seconds on the page); nothing is stored in the browser | F10 |
+| *Nelio:* post headlines everywhere they appear, the "later" part of the row above | not in v0.2: it needs a mark on pages that have no test, which Must never 7 forbids; the decision is Mike's | §7 |
 
 ## 5. Search keywords
 
@@ -144,6 +147,16 @@ Two limits follow from storing nothing in the browser, and the readme states bot
 - **Filtering automated browsers beyond the user-agent words in F4.** Automated browsers that run scripts are counted in both versions alike.
 - **Editing the page to keep the better version** (Must never 9).
 - **Email when a test finishes.** The result is on our screen.
+
+**Scope of v0.2** (the **later** list of v0.1, written as features; every v0.1 row above is unchanged):
+
+| Capability | In v0.2 |
+| --- | --- |
+| A share of views for B other than half (10% to 90%), with the sample size and the uneven-traffic check worked out for that share | **v0.2**, yes (F9) |
+| Goals for how far the visitor scrolled and how long the page was in view | **v0.2**, yes (F10) |
+| Post headlines tested wherever they appear | **v0.2**, no: the headline appears on pages that have no test (Must never 7); see the PR's "Decisions for Mike" |
+
+Everything else in the "Not doing (v1)" list stays out in v0.2: it is not marked later. The limits of §7 above hold for v0.2 as well: nothing is stored in the browser, and only the tested page is counted.
 
 ## 8. User flows and acceptance criteria
 
@@ -402,6 +415,73 @@ WP-CLI (a person at the shell counts as the owner):
 - [ ] Given `wp performant-ab start 57` on a running test, then exit code 1 and the 409 text; given `wp performant-ab get 999`, then exit code 2.
 - [ ] Given axe-core on the list, the editor and a test's page, then no serious or critical violation.
 
+## 8a. v0.2 flows and acceptance criteria
+
+Same rules as §8: each flow names its code, what starts it, its empty, error and permission states, and what it leaves out. Everything in §8 holds unless a v0.2 flow says otherwise; the v0.1 text of §8 is not changed, and where a v0.2 flow changes a v0.1 number it says so here. Capability and nonce for every route: as §8 and §9. v0.2 is done when every box below is ticked, and every v0.1 box still is.
+
+**F9 Adjustable split.** **v0.2.** Code: `Tests` (the field and its rule), `Stats` (`planned`, `srm`, the estimate), `Verdict` (the early text), `Front\Head` (prints the share), `assets/src/inline.js` (the draw), `Admin\Editor`, `Rest`, `Lifecycle` (the migration). Started by the new field of F1's form: **"Share of page views that see B, in percent"**, a whole number from 10 to 90, default 50. Words: *the share* is `split`, B's part of the draws; A gets `100 − split`. A test with a share of 50 behaves exactly as in v0.1, byte for byte in the page's output except one added `"s":50` in the script's settings.
+
+| Field | Stored as | Rules | Error text |
+| --- | --- | --- | --- |
+| Share for B | `split`, TINYINT UNSIGNED, default 50 | a whole number, 10 to 90 | "Enter a share between 10 and 90." |
+
+*The draw.* Step 2 of F3 becomes: one draw; below `(100 − s) ÷ 100` is A, anything else is B. At `s` 50 this is "below 0.5 is A", unchanged, and a draw of exactly the boundary is B at every share. `s` is the new key of the script's settings, written with `wp_json_encode` like the others. It comes from the same one query that reads the goal (F3), so there is no new query.
+
+*The planned sample.* With `r = split ÷ 100` and `k = r ÷ (1 − r)` (B's views for each view of A), `p1` and `p2` as in F1:
+
+`raw = 7.84 × ( p1 × (1 − p1) + p2 × (1 − p2) ÷ k ) ÷ (p2 − p1)²`, rounded to 6 decimal places.
+
+`planned` (A's views) is `max( ceil( raw ), 100, ceil( 100 × (100 − split) ÷ split ) )`, and B's views needed are `planned_b = ceil( planned × split ÷ (100 − split) )`. At 50, `k` is 1, `planned_b` equals `planned`, and the result is F1's formula. `planned_b` is not stored: it is worked out from `planned` and `split` by `Stats::planned_b`. The editor says "A needs 4,331 page views and B needs 1,857", and for a share of 50 keeps v0.1's "Each version needs 2,501 page views".
+
+*Where v0.1's text reads "the planned sample" for each version,* a test with another share means `planned` for A and `planned_b` for B. In particular: the automatic stop of F5 (`complete` when `view_a ≥ planned` and `view_b ≥ planned_b`); progress ("A 1,240 · B 480 of 4,331 and 1,857"); the early text of F6 ("…, of 4,331 for A and 1,857 for B"); the estimate of F6 is the largest, over the two versions, of `ceil( (needed − views) ÷ (views ÷ days) )`, taken only when both view counts are above 0 (with a share of 50 this is v0.1's estimate, because the smaller count gives the largest number).
+
+*The uneven-traffic check* (`srm`, F6 and the status header) compares the counts with the share instead of with halves: with `N = nA + nB`, `eA = N × (100 − split) ÷ 100` and `eB = N × split ÷ 100`, the value is `(nA − eA)² ÷ eA + (nB − eB)² ÷ eB`, still compared with 10.828. At a share of 50 it equals `(nA − nB)² ÷ N`, v0.1's value. `z`, `too_few` and every other line of F6 are unchanged: they use the counts as they are, so a test of any share is judged on its own views.
+
+*Editing.* Only a draft can be edited (F1), so a test's share never changes while it runs and counts stay comparable. Reset keeps the share. Preview, Start, End, Show and Delete do not look at it.
+
+*States.* Empty: the field shows 50. Error: the text above, shown beside the field and in the 400 answer of `POST` and `PUT /tests`. Permission: as F1, `manage_options` only. `GET /tests/<id>` and `wp performant-ab get <id>` print `split`; `list` does not change.
+- [ ] Given a rate of 10, a lift of 25 and a share of 30, when the test is saved, then `split` is 30, `planned` is 4,331 and the editor says B needs 1,857 (raw 4,330.293333). Given a share of 70, then 1,717 and 4,007. Given a share of 50, then `planned` is 2,501, as in F1.
+- [ ] Given a rate of 40, a lift of 100 and a share of 30, then `planned` is 233 and B needs 100 (the raw value is 30.053333; the floor of 100 for B decides).
+- [ ] Given a share of 9, of 91, of 50.5 or of "abc", then nothing is saved and "Enter a share between 10 and 90." is shown. Given no share sent to `POST /tests`, then `split` is 50.
+- [ ] Given a running test with a share of 30 and the standard draw list, when the tested page is replayed 200 times, then `view_b` is 60 and `view_a` is 140 (the list is extended with 140 values below 0.7 and 60 at or above), the inline script's settings hold `"s":30`, and nothing else of the page's HTML changed from a share of 50 but that value.
+- [ ] Given a share of 50, then the settings hold `"s":50` and the draw below 0.5 is A, a draw of 0.5 is B.
+- [ ] Given a test with a share of 30, `planned` 4,331, `view_a` 4,331 and `view_b` 1,856, when the check runs, then it is still `running`; given `view_b` 1,857 as well, then it is `complete`.
+- [ ] Given a share of 30, `nA` 3,000 and `nB` 1,290, then the uneven-traffic value is 0.010 and the result is not `srm`; given `nA` 2,800 and `nB` 1,500, then it is 48.837 and the result is `srm`. Given a share of 50, `nA` 2,800 and `nB` 2,501, then it is 16.865, as in F6.
+- [ ] Given a running test with a share of 30, `nA` 1,240, `nB` 480, started exactly 10 days ago, then the screen shows "A 1,240 · B 480 of 4,331 and 1,857" and "about 29 more days" (A needs 25, B needs 29), and the text of the container, `GET /tests/<id>` and `wp performant-ab get <id>` contain no `%` and none of "winner", "better", "leading" (Must never 5).
+- [ ] Given a test of share 30 ended early, then the text has "of 4,331 for A and 1,857 for B" and no rate.
+- [ ] Given a running test, when `PUT /tests/<id>` changes the share, then the answer is 409 `perfab_not_draft` and `split` is unchanged. Given a subscriber or a logged-out request, then 403 or 401.
+- [ ] Given a site that has v0.1's tables with one running test, a complete test and their counts, when v0.2 is activated, then both tests have `split` 50, no count and no other column changed, the running test still counts, and `perfab_db_version` is the new version (§14).
+
+**F10 Scroll depth and time on page as goals.** **v0.2.** Code: `assets/src/goals.js` (the two watchers, built into `assets/inline.min.js` with the inline script, so the page still gets one inline script and no file), `Tests` (the rules below), `Admin\Editor`, `Rest`. Started by two new choices of F1's Goal field: **"Scroll depth"** and **"Time on the page"**. `goal` stores `scroll` or `time`; `goal_target` stores the number, as digits, with the same trimming as F1's link address. The column sizes of §9 already fit. The receiver, `conv`, the staff rule (`n` 1 sends nothing), "once per page view" and "the first goal event after a `view` only" are as F4: nothing in `Count\Route` changes.
+
+| Goal | Field | Stored as | Rules | Error text |
+| --- | --- | --- | --- | --- |
+| `scroll` | "Scroll depth, in percent of the page" | `goal_target` | a whole number, 10 to 100 | "Enter a depth between 10 and 100." |
+| `time` | "Seconds the page is in view" | `goal_target` | a whole number, 5 to 600 | "Enter a number of seconds between 5 and 600." |
+
+After a `view`, and only then, the script watches for the goal:
+
+| Goal | Matches when |
+| --- | --- |
+| `scroll` | the page can scroll (`document.documentElement.scrollHeight` is greater than `window.innerHeight`) and `( window.scrollY + window.innerHeight ) ÷ scrollHeight × 100` is at or above the target. It is checked once when the view is sent and again at each `scroll` event, at most once per animation frame, on a passive listener |
+| `time` | the page has been visible for the target number of seconds in all. The count starts when the `view` is sent, stops while `document.visibilityState` is not `visible` and goes on when it is again. It uses a timer only |
+
+Both send `{"t":57,"e":"conv","v":"b"}` once, as F4 does, and then stop watching. Neither has a goal area: both look at the whole page. A page that fits the screen has no way to scroll, so a scroll goal never fires there, and the editor says so beside the field. The editor also says: "The two versions can have different heights. Scroll depth is measured against the whole page, so a taller version needs more scrolling for the same percent. If your versions differ in height, choose a click or time goal." The script reads the window's size and scroll position to decide this, in the visitor's browser; it keeps nothing, sends nothing about it, and uses it for no other purpose (Must never 2 and 3). A page restored from the back/forward cache is the same page view: its timer and its once-only flag continue and nothing is sent again. A page the visitor leaves before the target has no conversion.
+
+*States.* Empty: the target field has no default; saving without one shows the error text. Error: the texts above, and a goal other than the five of F1 and F10 is refused with 400 `perfab_bad_goal`. Permission: as F1. A test whose goal is `scroll` or `time` and has a `late` or `missing` page view behaves as F4 (no goal is watched). The status header, the list and Copy diagnostics read no goal, so none changes.
+
+*Limits, stated in the editor and the readme:* a page whose own content scrolls inside an element (not the window) is not seen by the scroll goal; a time goal counts a tab that stays open and visible, whether or not anyone is there.
+- [ ] Given goal `scroll` with 50 on a page of 3,000 px in a window of 800 px, when the visitor scrolls to a position of 1,000 px (1,800 of 3,000 is 60%), then exactly one `conv` is sent; given a scroll to 600 px (1,400 is 46.7%), none; then scrolling on sends none more.
+- [ ] Given goal `scroll` with 100, when the bottom is reached, then one `conv` is sent. Given a page of 700 px in a window of 800 px, then none is sent whatever the target.
+- [ ] Given goal `scroll` and a page view that starts already scrolled past the target, then one `conv` is sent after the `view`, never before it.
+- [ ] Given goal `time` with 10, when the page stays visible for 10 s on the test clock of the lab's browser (fake timers), then one `conv` is sent at 10 s and not before. Given the tab is hidden at 6 s and shown again 60 s later, then the `conv` is sent 4 s after it is shown, not 10 s after the start.
+- [ ] Given goal `time` and a tab closed at 9 s, then no `conv` is sent.
+- [ ] Given a `late` page view (F3 step 1) or a `missing` one, then neither watcher starts and no `conv` is sent.
+- [ ] Given a logged-in editor of the page (`n` 1), then no watcher starts and no request is sent.
+- [ ] Given a target of 9, of 101, of 4, of 601, of "1e1" or empty, then nothing is saved and the matching text above is shown. Given goal `scroll` with 50 saved, when `PUT` changes it to `time` with an empty target, then the error text for `time` is shown and the saved test is unchanged.
+- [ ] Given 200 page views with scrolling and waiting, then `document.cookie` holds nothing added, `localStorage`, `sessionStorage`, `indexedDB.databases()` and `caches.keys()` are empty, and the request count per page view is the one of F4 (§10).
+- [ ] Given the lab page with a scroll goal and the replay cache, then the HTML of two logged-out requests is byte-for-byte equal and the layout-shift criterion of F3 still holds with both new goals.
+
 ## 9. Design
 
 - **Components** (19, one job each; CORE excluded): `Tests` (the tests table, field rules, and the map: the only writer of both), `Pages` (an address to a published post), `Counts` (the counts table: add 1, read, delete), `Stats` (pure functions: `planned`, `z`, `srm`, `result`, the estimate), `Verdict` (a result and its numbers to its text), `Transitions` (the table of F5 and the actions of F6, with their four steps), `Clock` (the current time; the lab sets it), `Purge` (the calls of F7 line 3), `Jobs` (`CheckJob` on CORE C5), `Front\Head` (decide, print the style and script), `assets/src/inline.js` (the inline script), `Front\Block` (register and render the two blocks), `assets/src/block.js` (the block editor part), `Count\Route` (the public address), `Admin\Screen` (the list, the editor, a test's page, with `assets/admin.js`; the form and editor view are in `src/Admin/Editor.php`, a test's page in `src/Admin/Report.php`), `Rest` (the admin routes), `Status` (header, Site Health, diagnostics content), `Cli`, `Lifecycle` (activation, migrations, uninstall, privacy text).
@@ -461,6 +541,20 @@ Table `{prefix}perfab_counts`: `test_id` INT UNSIGNED; `metric` VARCHAR(8) (`vie
 | `src/Cli.php` | F8 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
 
+**v0.2 additions to the design.**
+- **One new component:** `assets/src/goals.js` (the scroll and time watchers of F10, built into `assets/inline.min.js`; the plugin still prints one inline script and loads no file). The other v0.2 work (F9) lives in components that already exist: `Tests`, `Stats`, `Verdict`, `Front\Head`, `assets/src/inline.js`, `Admin\Editor`, `Rest`, `Lifecycle`. So there are 20 components, CORE excluded.
+- **Data.** One new column, `split` TINYINT UNSIGNED NOT NULL DEFAULT 50, on `{prefix}perfab_tests` (F9). Nothing else is stored: `goal` and `goal_target` already hold F10's goals, the counts table and the map are unchanged, and the autoload budget of §10 holds. It is removed with the table on uninstall.
+- **REST.** `POST` and `PUT /tests` take `split` (F9) and the two new goals (F10) and answer 400 with the field and its text; `GET /tests/<id>` returns `split`. No new route.
+- **Hooks.** None new.
+- **Component → flows map, added rows.**
+
+| Component (path) | Flows (§8a) | Roles |
+| --- | --- | --- |
+| `src/Tests.php`, `src/Stats.php`, `src/Verdict.php`, `src/Lifecycle.php` | F9 | administrator |
+| `src/Front/Head.php`, `assets/src/inline.js` | F9 | logged-out visitor, editor (not counted) |
+| `assets/src/goals.js` | F10 | logged-out visitor, editor (not counted) |
+| `src/Admin/Editor.php`, `src/Rest.php` | F9, F10 | administrator, subscriber (refused) |
+
 ## 10. Performance budget
 
 | Context | Budget | How measured |
@@ -474,6 +568,9 @@ Table `{prefix}perfab_counts`: `test_id` INT UNSIGNED; `metric` VARCHAR(8) (`vie
 | The check (`CheckJob`) | 1 query for the running tests, 1 for all their counts, 1 for their pages' statuses, then at most 4 per test that changes status, plus at most 7 a run for its own bookkeeping (CORE C5's lock, the event log's first read, the `perfab_state` write, the one has-running read), a fixed two more than before however many tests there are; all running tests in one run, 20 seconds at most | job runner test with 100 running tests, counting queries by the three groups |
 | Our screen | 11 queries of ours or fewer with 100 tests, the check's three reads and the event-log read of Copy diagnostics included, measured when the check has no test to change (a check that changes tests adds its own budget above); under 300 ms (nightly) | large product fixture, with every running test below its planned sample |
 | Autoloaded options | under 1,600 bytes with 100 tests, six-digit post ids and three-digit test numbers (14 bytes a test, plus the schema version) | autoload test (STANDARDS §4.3) |
+| **v0.2** The tested page of a running test, with the share and both new goals built in | still +1 query of ours (the share is read by the query that reads the goal); the inline style and script together still at most 3,000 bytes before compression (the size is recorded in §15 question 6); no file, no request before `DOMContentLoaded` | the same tests as above, with a test of share 30 and one with a scroll goal; the build's size check |
+| **v0.2** A page view with a scroll or time goal | exactly 1 POST for the view and at most 1 for the conversion, as above; no request while scrolling or waiting; at most one scroll handler run per animation frame; no query | Playwright request count; Jest on the handler's throttle |
+| **v0.2** The check with shares other than 50 | the same three reads and the same 100-test budget as above: the planned sample for B is worked out in PHP from `planned` and `split` | the job runner test with 100 running tests of mixed shares |
 
 ## 11. Compatibility
 
@@ -523,6 +620,15 @@ No outside service exists to stand in for: the plugin calls none.
 | F8 | Playwright `screen.spec`, `permissions.spec`, `a11y.spec`; PHPUnit `CliTest` | the list and its states; 401, 403 and 409 answers; exit codes; axe-core clean |
 | §14 | upgrade and uninstall suites (CORE C12, C14); multisite suite | the leftover scan is empty after uninstall: no table, option or scheduled job |
 
+**v0.2 tests.** The lab adds: a page "Lab long" (3,000 px tall, a link at the top) for scroll goals; fake timers in the browser for time goals; a standard draw list for a share of 30 (140 values below 0.7, 60 at or above, interleaved); and a v0.1 database dump with a running and a complete test for the upgrade test.
+
+| Flow # | Test (type, file) | Passes when |
+| --- | --- | --- |
+| F9 | PHPUnit `StatsTest` (`planned`, `planned_b`, `srm` and the estimate with a share), `TestsTest` (the field's rules and default), `VerdictTest` (the early text), `Front/HeadTest` (`"s"` in the settings, equal bytes at a share of 50 but for it); Jest `inline.test.js` (the draw at the boundary); Playwright `split.spec` | every F9 criterion |
+| F9, §14 | the upgrade suite (CORE C12): `UpgradeV02Test` | the v0.1 dump upgrades with `split` 50, counts and statuses unchanged, and upgrading twice changes nothing |
+| F10 | Jest `goals.test.js` (depth arithmetic, the throttle, the visible-time counter with pauses); Playwright `goals-scroll-time.spec`; `privacy.spec` extended | every F10 criterion; no cookie or storage entry after 200 page views with scrolling |
+| Must never 1, 2, 3, 5, 6 | the existing specs of the table above, run again with a test of share 30 and one with each new goal | each passes as it does for a v0.1 test |
+
 Edge cases to test, each with its expected result: a page with two elements classed `perfab-57-a` (both follow the version); a page with the block for test 57 and class-marked elements for test 57 (all follow the same draw); a block whose test belongs to another page (only the shown version is output: B if that test ended with B shown, otherwise A; the editor shows the one "deleted or belongs to another page" text of F2); a block whose test was deleted (only A, and the same text); a test whose page's slug changes while it runs (still bound: the map holds the post's id); a count for a test of another site of a multisite (that site's map decides); `conv` arriving before any `view` (stored: the route does not check order, and `Stats` reads a conversion count above its view count as the view count); a draw of exactly 0.5 (B); `planned` of 100 reached by one version while the other has 99 (still running); two tests bound to one page, one complete with B shown and one running (one style tag with both rules, one script for the running test); a link address of 200 characters with quotes and `</script>` in it (stored, printed escaped, the page's HTML stays valid); the tested page set as the static front page (bound at the home address); the job runner on Action Scheduler and on plain WP-Cron; `n` at 4,294,967,295 (stays there); a site of a network that existed before network activation and has never opened our screen (a request for any page there runs +0 queries of ours, and a count for it stores nothing); deactivating and reactivating with a running test (the map is rebuilt with that test as `r`, `CheckJob` is scheduled again, and the page prints its script again).
 
 ## 13. Privacy, security and outside connections
@@ -533,6 +639,7 @@ Edge cases to test, each with its expected result: a page with two elements clas
 - **Privacy-policy text** (CORE C13), offered through WordPress's privacy guide: "This site sometimes shows two versions of part of a page to compare them. Your browser picks one at random each time the page loads and tells this site which version was shown and whether a link, button or form on that page was used. Only totals are kept. No cookie is set, nothing is stored in your browser, and nothing is sent to any other company."
 - Nothing is ever sent to us. No account with us, no card, no email address asked for.
 - **Security beyond STANDARDS §3:** `POST /count` is a public write by design, with no login and no nonce. It can change only seven whole numbers per existing test, each by 1 per request, and creates no row for a test that doesn't exist; it accepts 200 bytes, runs one prepared statement and answers nothing. Anyone able to script requests can inflate a test's totals, as with any test counted from the browser; the uneven-traffic line of F6 catches lopsided inflation, and Reset clears it. The org suite's "anonymous requests change nothing" check lists this route as the one declared exception. Everything printed into the page (`goal_target`, ids) is escaped for its place: JSON inside a script, numbers inside class names.
+- **v0.2.** Nothing changes in what is stored, sent or kept. The scroll and time goals read the window's size, scroll position and visibility in the visitor's own browser to decide whether to send the one `conv` message of F4; none of it is stored or sent, and none is used to recognise the device. The share is printed as a number in the script's settings. The privacy-policy text above stays true word for word. `split`, `goal` and `goal_target` are checked on the server (F9, F10) and printed escaped for their place.
 
 ## 14. Install, upgrade, deactivate, uninstall
 
@@ -541,6 +648,7 @@ Edge cases to test, each with its expected result: a page with two elements clas
 - **Deactivate:** unschedules `CheckJob` and changes nothing else: tests stay `running` in the table, and the check resumes on reactivation, when Activate (above) reschedules it. While the plugin is off, a page with the block shows version A (the saved markup hides B), a page with class-marked versions shows both, and nothing is counted; the foot of our screen warns about this beforehand (F8).
 - **Uninstall:** drops both tables, deletes every option, the event log and the schedule (on Action Scheduler, its rows and group too). With "Keep data" ticked, the two tables, the event log and `perfab_keep_data` stay, and reinstalling rebuilds the map from the tests table on activation (above). Post content, the block's markup included, is never touched.
 - **Multisite:** as §11; uninstall walks the sites 100 at a time.
+- **Upgrade to v0.2.** A versioned, idempotent migration (CORE C12) raises `perfab_db_version`, and adds the column `split` TINYINT UNSIGNED NOT NULL DEFAULT 50 to `{prefix}perfab_tests` with the table-creation call that already verifies the table. No row is rewritten or removed: each existing test takes the default 50, which is what it has always done. On multisite each site migrates the first time it is loaded after the update, as §11 describes for tables. Deactivating and reactivating changes nothing here. There is no downgrade: v0.1's code ignores the column. Uninstall is as above and drops the column with the table.
 
 ## 15. Open questions
 
@@ -548,6 +656,8 @@ Edge cases to test, each with its expected result: a page with two elements clas
 2. **WP Super Cache's `wp_cache_post_change()`.** *Answered from the source of the current release, read 2026-12-24 (`wp-cache-phase2.php`):* the function deletes the page's WP-Cache files whatever the global; it deletes the supercache (static) files, and the home page's, only `if ( $super_cache_enabled == true )`, a `global` it reads. So `Purge` setting `$GLOBALS['super_cache_enabled'] = 1` around the call, and putting it back, is right and stays. It also returns early for a post that is not `publish` or `private` and for a post type that is not public. *`conflict-super-cache.spec` (nightly) confirms the copy is gone after End.*
 3. **LiteSpeed Cache's Guest Mode.** *Read 2026-12-24 (`src/vary.cls.php`, `src/optimize.cls.php`):* Guest Mode (`LITESPEED_GUEST`) and Guest Optimization (`LITESPEED_GUEST_OPTM`) are set in PHP, from the settings and the absence of the vary cookie, and with the latter the optimiser forces minify, combine and (via `litespeed_optm_gm_js_exc`) uses the Guest Mode exclusion list in place of the defer list. Whether it runs end to end without a LiteSpeed server (it also uses QUIC.cloud and a vary request) was not shown by the source alone and was not run. *It joins the release checklist (QUALITY.md §7), with `litespeed_optm_gm_js_exc` getting `perfab-js` like the other two.*
 4. **The inline script's size** after minifying is not known until it is written; the budget is 3,000 bytes with the style. *The developer records the real figure in §10 in the first F3 issue.*
+6. **v0.2: the inline script's size with the share and both new goals built in.** Not known until written; the budget stays 3,000 bytes with the style (§10). *The developer records the real figure in §10 in the first F10 issue.*
+7. **v0.2: which themes and builders scroll an inner element instead of the window**, so that the scroll goal of F10 never fires there. Not read for any theme or builder. *The nightly Elementor run measures a long Elementor page's scroll goal; the finding is recorded here, and the editor's stated limit (F10) stays until then.*
 5. **Where Elementor puts a widget's CSS class** (on the widget's wrapper, so that `display:none` hides the whole widget) was not read. *`conflict-elementor.spec` (nightly) confirms it: it builds a page with two Heading widgets whose Advanced → CSS Classes are `perfab-<id>-a` and `perfab-<id>-b`, and asserts that each class is on the widget's outer wrapper (the element that also has `elementor-widget`), so `display:none` hides the whole widget. It has not run yet; the finding is recorded here after the first nightly run.*
 
 ## 16. Sources
