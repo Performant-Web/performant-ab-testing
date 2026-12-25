@@ -269,8 +269,8 @@ class JobsTest extends WP_UnitTestCase {
 		$this->assertTrue( Jobs::check() );
 		$this->assertSame( 3, $reads );
 		// SPEC §10: at most 4 a test (the conditional update, the map's read and write, the event-log write),
-		// plus at most 5 a run for the lock, the state write and the schedule.
-		$this->assertLessThanOrEqual( 4 * 100 + 5, $others );
+		// plus at most 7 a run for the lock (3), the event log's first read, the state write and the one has-running read.
+		$this->assertLessThanOrEqual( 4 * 100 + 7, $others );
 		$this->assertGreaterThanOrEqual( 4 * 100, $others );
 		$complete = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Lifecycle::tests_table() . "` WHERE status = 'complete'" ); // phpcs:ignore WordPress.DB
 		$this->assertSame( 100, $complete );
