@@ -31,6 +31,10 @@ test.describe( 'Elementor @conflict', () => {
 		wp( `post meta update ${ pages.classic.id } _elementor_edit_mode builder` );
 		wp( `post meta update ${ pages.classic.id } _elementor_version 3.0.0` );
 		testsCli( `rm -f ${ file }` );
+		const stored = JSON.parse( wp( `post meta get ${ pages.classic.id } _elementor_data` ) );
+		const text = JSON.stringify( stored );
+		expect( text, 'the stored _elementor_data carries the A class' ).toContain( `perfab-${ testId }-a` );
+		expect( text, 'the stored _elementor_data carries the B class' ).toContain( `perfab-${ testId }-b` );
 		link = pages.classic.link;
 	} );
 
@@ -38,7 +42,10 @@ test.describe( 'Elementor @conflict', () => {
 		if ( pluginInstalled( SLUG ) ) {
 			wp( `plugin deactivate ${ SLUG }` );
 		}
-		await labTearDown( requestUtils );
+		testsCli( 'rm -f wp-content/elementor-data.json' );
+		if ( pages ) {
+			await labTearDown( requestUtils );
+		}
 	} );
 
 	test( 'the class is on the widget wrapper: one is displayed, the other hidden, views counted', async ( { browser } ) => {
