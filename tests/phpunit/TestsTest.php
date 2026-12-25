@@ -72,6 +72,13 @@ class TestsTest extends WP_UnitTestCase {
 		);
 	}
 
+	private function goal( string $goal, string $target ): array {
+		return array(
+			'goal'        => $goal,
+			'goal_target' => $target,
+		);
+	}
+
 	private function fields( $error ): array {
 		$this->assertInstanceOf( WP_Error::class, $error );
 		return $error->get_error_data()['fields'];
@@ -161,13 +168,26 @@ class TestsTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'rate', $this->fields( Tests::validate( $this->input( $this->page(), array( 'rate' => '0' ) ) ) ) );
 	}
 
+	public function test_scroll_and_time_targets_are_stored_as_digits() {
+		foreach ( array( array( 'scroll', '50', '50' ), array( 'scroll', '050', '50' ), array( 'time', '10', '10' ) ) as list( $goal, $typed, $stored ) ) {
+			$row = Tests::validate( $this->input( $this->page(), $this->goal( $goal, " {$typed} " ) ) );
+			$this->assertSame( $stored, $row['goal_target'] );
+		}
+	}
+
+	public function test_scroll_and_time_targets_out_of_range_are_refused() {
+		$scroll = 'Enter a depth between 10 and 100.';
+		$time   = 'Enter a number of seconds between 5 and 600.';
+		foreach ( array( array( 'scroll', '9', $scroll ), array( 'scroll', '101', $scroll ), array( 'scroll', '1e1', $scroll ), array( 'scroll', '', $scroll ), array( 'time', '4', $time ), array( 'time', '601', $time ), array( 'time', '', $time ) ) as list( $goal, $typed, $text ) ) {
+			$fields = $this->fields( Tests::validate( $this->input( $this->page(), $this->goal( $goal, $typed ) ) ) );
+			$this->assertSame( $text, $fields['goal_target'], "{$goal} {$typed}" );
+		}
+	}
+
 	public function test_link_address_is_stored_as_typed_after_trimming() {
 		$target = '/' . str_repeat( 'a', 160 ) . '"</script>' . str_repeat( 'b', 29 );
 		$this->assertSame( 200, strlen( $target ) );
-		$over = array(
-			'goal'        => 'link',
-			'goal_target' => "  $target  ",
-		);
+		$over = $this->goal( 'link', "  $target  " );
 		$id   = Tests::create( $this->input( $this->page(), $over ) );
 		$this->assertSame( $target, Tests::get( $id )['goal_target'] );
 	}

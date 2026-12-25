@@ -60,8 +60,9 @@ class ReportTest extends WP_UnitTestCase {
 	 * @param int                 $ago    Seconds since it started.
 	 * @param array<string,int>   $counts Metric to count.
 	 * @param array<string,mixed> $fields Other fields for the status change.
+	 * @param array<string,mixed> $goal   Goal and goal_target for the test.
 	 */
-	private function make( string $status, int $ago, array $counts, array $fields = array() ): int {
+	private function make( string $status, int $ago, array $counts, array $fields = array(), array $goal = array() ): int {
 		$post = self::factory()->post->create(
 			array(
 				'post_type'  => 'page',
@@ -69,13 +70,16 @@ class ReportTest extends WP_UnitTestCase {
 			)
 		);
 		$id   = Tests::create(
-			array(
-				'name'        => 'Pricing headline',
-				'page'        => get_permalink( $post ),
-				'goal'        => 'click',
-				'goal_target' => '',
-				'rate'        => '10',
-				'lift'        => '25',
+			array_merge(
+				array(
+					'name'        => 'Pricing headline',
+					'page'        => get_permalink( $post ),
+					'goal'        => 'click',
+					'goal_target' => '',
+					'rate'        => '10',
+					'lift'        => '25',
+				),
+				$goal
 			)
 		);
 		$this->assertIsInt( $id );
@@ -146,6 +150,22 @@ class ReportTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertStringContainsString( '12.5% against 10.0%', $this->output( $id ) );
+	}
+
+	public function test_a_scroll_goal_shows_its_depth_without_a_percent_sign(): void {
+		$id  = $this->make(
+			'running',
+			3600,
+			array(),
+			array(),
+			array(
+				'goal'        => 'scroll',
+				'goal_target' => '50',
+			)
+		);
+		$out = $this->output( $id );
+		$this->assertStringContainsString( 'Scroll depth, in percent of the page: 50', $out );
+		$this->assertStringNotContainsString( 'page: 50%', $out );
 	}
 
 	public function test_no_estimate_before_a_day(): void {

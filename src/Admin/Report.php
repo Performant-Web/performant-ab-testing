@@ -88,6 +88,10 @@ final class Report {
 		$goal  = esc_html( $goals[ $test['goal'] ] ?? (string) $test['goal'] );
 		if ( 'link' === $test['goal'] ) {
 			$goal .= ': <code>' . esc_html( (string) $test['goal_target'] ) . '</code>';
+		} elseif ( 'scroll' === $test['goal'] ) {
+			$goal = esc_html( __( 'Scroll depth, in percent of the page', 'performant-ab-testing' ) . ': ' . $test['goal_target'] );
+		} elseif ( 'time' === $test['goal'] ) {
+			$goal = esc_html( __( 'Seconds the page is in view', 'performant-ab-testing' ) . ': ' . $test['goal_target'] );
 		}
 		$page = $post
 			? '<a href="' . esc_url( (string) get_permalink( $post ) ) . '">' . esc_html( get_the_title( $post ) ) . '</a>'

@@ -175,7 +175,6 @@ final class Rest {
 				'required' => false,
 			);
 		}
-		$args['goal']['enum'] = array( 'click', 'link', 'form' );
 		return $args;
 	}
 

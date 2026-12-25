@@ -62,6 +62,13 @@ class RestTest extends WP_UnitTestCase {
 		);
 	}
 
+	private function goal( string $goal, string $target ): array {
+		return array(
+			'goal'        => $goal,
+			'goal_target' => $target,
+		);
+	}
+
 	private function send( string $method, string $path, array $body = array() ) {
 		$request = new WP_REST_Request( $method, '/performant-ab/v1' . $path );
 		$request->set_header( 'content-type', 'application/json' );
@@ -99,6 +106,29 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 'perfab_invalid', $data['code'] );
 		$this->assertStringContainsString( '100% or more', $data['data']['fields']['lift'] );
 		$this->assertSame( 0, $this->rows() );
+	}
+
+	public function test_changing_to_time_with_an_empty_target_is_refused_and_changes_nothing(): void {
+		$id       = $this->send( 'POST', '/tests', $this->body( $this->goal( 'scroll', '50' ) ) )->get_data()['id'];
+		$response = $this->send( 'PUT', "/tests/{$id}", $this->body( $this->goal( 'time', '' ) ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'Enter a number of seconds between 5 and 600.', $response->get_data()['data']['fields']['goal_target'] );
+		$this->assertSame( 'scroll', Tests::get( $id )['goal'] );
+		$this->assertSame( '50', Tests::get( $id )['goal_target'] );
+	}
+
+	public function test_an_unknown_goal_answers_400_perfab_bad_goal(): void {
+		$response = $this->send( 'POST', '/tests', $this->body( array( 'goal' => 'hover' ) ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfab_bad_goal', $response->get_data()['code'] );
+		$this->assertSame( 'Choose a goal.', $response->get_data()['data']['fields']['goal'] );
+		$this->assertSame( 0, $this->rows() );
+	}
+
+	public function test_a_subscriber_cannot_save_a_scroll_goal(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$response = $this->send( 'POST', '/tests', $this->body( $this->goal( 'scroll', '50' ) ) );
+		$this->assertSame( 403, $response->get_status() );
 	}
 
 	public function test_update_a_draft_changes_the_row(): void {

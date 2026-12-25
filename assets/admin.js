@@ -153,7 +153,12 @@
 	function toggleTarget() {
 		var row = document.getElementById( 'perfab-goal-target-row' );
 		var chosen = form.querySelector( 'input[name="goal"]:checked' );
-		row.hidden = ! chosen || 'link' !== chosen.value;
+		var label = chosen ? chosen.getAttribute( 'data-label' ) : null;
+		row.hidden = ! label;
+		if ( label ) {
+			row.querySelector( 'label' ).textContent = label;
+			document.getElementById( 'perfab-goal_target-help' ).textContent = chosen.getAttribute( 'data-help' );
+		}
 	}
 
 	function clearErrors() {
@@ -212,7 +217,7 @@
 	}
 
 	function fail( response, data ) {
-		if ( 400 === response.status && data && 'perfab_invalid' === data.code && data.data && data.data.fields ) {
+		if ( 400 === response.status && data && ( 'perfab_invalid' === data.code || 'perfab_bad_goal' === data.code ) && data.data && data.data.fields ) {
 			var first = null;
 			Object.keys( data.data.fields ).forEach( function ( name ) {
 				if ( -1 === fields.indexOf( name ) ) {
