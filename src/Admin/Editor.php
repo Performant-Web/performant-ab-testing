@@ -69,7 +69,7 @@ final class Editor {
 		echo '<noscript><p>' . esc_html__( 'This screen needs JavaScript to save a test.', 'performant-ab-testing' ) . '</p></noscript>';
 		echo '<form id="perfab-form" method="post" action="" novalidate' . ( $test ? ' data-test="' . esc_attr( (string) $test['id'] ) . '"' : '' ) . '><table class="form-table" role="presentation"><tbody>';
 		self::text_row( 'name', __( 'Name', 'performant-ab-testing' ), $values['name'], '', 'regular-text' );
-		self::text_row( 'page', __( 'Page address', 'performant-ab-testing' ), $values['page'], __( 'The address of the page or post to test, for example /pricing/.', 'performant-ab-testing' ), 'regular-text' );
+		self::text_row( 'page', __( 'Page address', 'performant-ab-testing' ), $values['page'], __( 'The address of the page or post to test, for example /pricing/.', 'performant-ab-testing' ), 'regular-text', 'ltr' );
 		self::goal_rows( $values['goal'], $values['goal_target'] );
 		self::text_row( 'rate', __( 'Conversion rate now, in percent', 'performant-ab-testing' ), $values['rate'], __( 'Of 100 people who see this page now, how many do what you want?', 'performant-ab-testing' ), 'small-text' );
 		self::text_row( 'lift', __( 'Smallest lift worth finding, in percent', 'performant-ab-testing' ), $values['lift'], __( 'How much better must B be before you would switch? 20 means a fifth better.', 'performant-ab-testing' ), 'small-text' );
@@ -93,11 +93,12 @@ final class Editor {
 	 * @param string $value Value.
 	 * @param string $help  Help text.
 	 * @param string $css  CSS class.
+	 * @param string $dir  Optional text direction, for an address: 'ltr'.
 	 */
-	private static function text_row( string $name, string $label, string $value, string $help, string $css ): void {
+	private static function text_row( string $name, string $label, string $value, string $help, string $css, string $dir = '' ): void {
 		$id = 'perfab-' . $name;
 		echo '<tr><th scope="row"><label for="' . esc_attr( $id ) . '">' . esc_html( $label ) . '</label></th><td>';
-		echo '<input type="text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" class="' . esc_attr( $css ) . '" value="' . esc_attr( $value ) . '"' . ( '' !== $help ? ' aria-describedby="' . esc_attr( $id ) . '-help"' : '' ) . '>';
+		echo '<input type="text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" class="' . esc_attr( $css ) . '" value="' . esc_attr( $value ) . '"' . ( '' !== $dir ? ' dir="' . esc_attr( $dir ) . '"' : '' ) . ( '' !== $help ? ' aria-describedby="' . esc_attr( $id ) . '-help"' : '' ) . '>';
 		if ( '' !== $help ) {
 			echo '<p class="description" id="' . esc_attr( $id ) . '-help">' . esc_html( $help ) . '</p>';
 		}
@@ -127,7 +128,7 @@ final class Editor {
 		}
 		echo '</fieldset></td></tr>';
 		echo '<tr id="perfab-goal-target-row"' . ( 'link' === $goal ? '' : ' hidden' ) . '><th scope="row"><label for="perfab-goal_target">' . esc_html__( 'Link address', 'performant-ab-testing' ) . '</label></th><td>';
-		echo '<input type="text" id="perfab-goal_target" name="goal_target" class="regular-text" value="' . esc_attr( $target ) . '"></td></tr>';
+		echo '<input type="text" id="perfab-goal_target" name="goal_target" class="regular-text" dir="ltr" value="' . esc_attr( $target ) . '"></td></tr>';
 	}
 
 	/**
