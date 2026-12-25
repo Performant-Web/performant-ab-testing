@@ -113,13 +113,27 @@ final class Editor {
 	 */
 	private static function goal_rows( string $goal, string $target ): void {
 		$goals = array(
-			'click' => __( 'A click on a link or button in the tested part', 'performant-ab-testing' ),
-			'link'  => __( 'A click on a link to an address', 'performant-ab-testing' ),
-			'form'  => __( 'A form being sent', 'performant-ab-testing' ),
+			'click'  => __( 'A click on a link or button in the tested part', 'performant-ab-testing' ),
+			'link'   => __( 'A click on a link to an address', 'performant-ab-testing' ),
+			'form'   => __( 'A form being sent', 'performant-ab-testing' ),
+			'scroll' => __( 'Scroll depth', 'performant-ab-testing' ),
+			'time'   => __( 'Time on the page', 'performant-ab-testing' ),
+		);
+		$extra = array(
+			'link'   => array( __( 'Link address', 'performant-ab-testing' ), '' ),
+			'scroll' => array(
+				__( 'Scroll depth, in percent of the page', 'performant-ab-testing' ),
+				__( "A page that fits on the screen can't be scrolled, so this goal never counts there. The two versions can have different heights. Scroll depth is measured against the whole page, so a taller version needs more scrolling for the same percent. If your versions differ in height, choose a click or time goal. A page whose content scrolls inside a box, not the window, is not measured.", 'performant-ab-testing' ),
+			),
+			'time'   => array(
+				__( 'Seconds the page is in view', 'performant-ab-testing' ),
+				__( 'Counts a tab that stays open and visible, whether or not anyone is looking at it.', 'performant-ab-testing' ),
+			),
 		);
 		echo '<tr><th scope="row">' . esc_html__( 'Goal', 'performant-ab-testing' ) . '</th><td><fieldset>';
 		foreach ( $goals as $value => $label ) {
-			echo '<label><input type="radio" name="goal" value="' . esc_attr( $value ) . '"' . checked( $goal, $value, false ) . '> ' . esc_html( $label ) . '</label>';
+			$data = isset( $extra[ $value ] ) ? ' data-label="' . esc_attr( $extra[ $value ][0] ) . '" data-help="' . esc_attr( $extra[ $value ][1] ) . '"' : '';
+			echo '<label><input type="radio" name="goal" value="' . esc_attr( $value ) . '"' . $data . checked( $goal, $value, false ) . '> ' . esc_html( $label ) . '</label>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 			if ( 'form' === $value ) {
 				echo '<p class="description">' . esc_html__( 'A form counts when the visitor sends it, whether or not your site then accepts it. Contact Form 7 forms count only when their mail is sent.', 'performant-ab-testing' ) . '</p>';
 			} else {
@@ -127,8 +141,10 @@ final class Editor {
 			}
 		}
 		echo '</fieldset></td></tr>';
-		echo '<tr id="perfab-goal-target-row"' . ( 'link' === $goal ? '' : ' hidden' ) . '><th scope="row"><label for="perfab-goal_target">' . esc_html__( 'Link address', 'performant-ab-testing' ) . '</label></th><td>';
-		echo '<input type="text" id="perfab-goal_target" name="goal_target" class="regular-text" dir="ltr" value="' . esc_attr( $target ) . '"></td></tr>';
+		$current = $extra[ $goal ] ?? array( __( 'Link address', 'performant-ab-testing' ), '' );
+		echo '<tr id="perfab-goal-target-row"' . ( isset( $extra[ $goal ] ) ? '' : ' hidden' ) . '><th scope="row"><label for="perfab-goal_target">' . esc_html( $current[0] ) . '</label></th><td>';
+		echo '<input type="text" id="perfab-goal_target" name="goal_target" class="regular-text" dir="ltr" value="' . esc_attr( $target ) . '" aria-describedby="perfab-goal_target-help">';
+		echo '<p class="description" id="perfab-goal_target-help">' . esc_html( $current[1] ) . '</p></td></tr>';
 	}
 
 	/**

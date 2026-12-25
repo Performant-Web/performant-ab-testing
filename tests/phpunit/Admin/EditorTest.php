@@ -75,6 +75,29 @@ class EditorTest extends WP_UnitTestCase {
 		return $by_id;
 	}
 
+	public function test_five_goals_and_a_scroll_draft_shows_its_target_row(): void {
+		$post_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$id      = Tests::create(
+			array(
+				'name'        => 'Scroller',
+				'page'        => get_permalink( $post_id ),
+				'goal'        => 'scroll',
+				'goal_target' => '50',
+				'rate'        => '10',
+				'lift'        => '25',
+			)
+		);
+		$this->assertIsInt( $id );
+		ob_start();
+		Editor::edit_view( $id );
+		$out = (string) ob_get_clean();
+		$this->assertSame( 5, preg_match_all( '/<input type="radio" name="goal"/', $out ) );
+		$this->assertDoesNotMatchRegularExpression( '/id="perfab-goal-target-row" hidden/', $out );
+		$this->assertStringContainsString( '>Scroll depth, in percent of the page</label>', $out );
+		$this->assertStringContainsString( 'can&#039;t be scrolled', $out );
+		$this->assertStringContainsString( 'different heights', $out );
+	}
+
 	public function test_page_address_and_link_address_read_left_to_right(): void {
 		$inputs = $this->inputs_by_id();
 		$this->assertStringContainsString( 'dir="ltr"', $inputs['perfab-page'] ?? '' );

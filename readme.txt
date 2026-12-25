@@ -24,6 +24,8 @@ Two limits, because nothing is stored in the browser:
 
 * A visitor who views the page twice is given a version afresh each time, so they may see both.
 * Only what happens on the tested page can be counted.
+* The scroll depth goal does not see content that scrolls inside a box rather than the window.
+* The time on the page goal counts a tab that stays open and visible, whether or not anyone is looking at it.
 
 What it does not do: test two different pages against each other, remember a visitor's version, count goals on another page (such as a thank-you page or an order), test more than two versions, run more than one test on a page, wait for a cookie or consent banner, or edit your page to keep the better version. It sends nothing off the site and needs no account.
 

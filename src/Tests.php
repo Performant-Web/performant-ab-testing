@@ -35,14 +35,30 @@ final class Tests {
 	}
 
 	/**
+	 * The target of a scroll or time goal as digits, or null when it is out of range.
+	 *
+	 * @param string $goal   'scroll' or 'time'.
+	 * @param string $target The trimmed input.
+	 */
+	private static function number_target( string $goal, string $target ): ?string {
+		if ( ! preg_match( '/^\d{1,3}$/', $target ) ) {
+			return null;
+		}
+		$n  = (int) $target;
+		$ok = 'scroll' === $goal ? ( $n >= 10 && $n <= 100 ) : ( $n >= 5 && $n <= 600 );
+		return $ok ? (string) $n : null;
+	}
+
+	/**
 	 * Check the owner's input against F1. Every failing field is reported at once.
 	 *
 	 * @param array<string,mixed> $input Keys name, page, goal, goal_target, rate, lift.
 	 * @return array<string,mixed>|WP_Error The row fields, or the error with a 'fields' map.
 	 */
 	public static function validate( array $input ): array|WP_Error {
-		$errors = array();
-		$row    = array();
+		$errors   = array();
+		$row      = array();
+		$bad_goal = false;
 
 		$name = trim( (string) ( $input['name'] ?? '' ) );
 		$len  = mb_strlen( $name );
@@ -59,7 +75,8 @@ final class Tests {
 		$row['post_id'] = $post_id;
 
 		$goal = (string) ( $input['goal'] ?? '' );
-		if ( ! in_array( $goal, array( 'click', 'link', 'form' ), true ) ) {
+		if ( ! in_array( $goal, array( 'click', 'link', 'form', 'scroll', 'time' ), true ) ) {
+			$bad_goal       = true;
 			$errors['goal'] = __( 'Choose a goal.', 'performant-ab-testing' );
 		}
 		$row['goal'] = $goal;
@@ -69,6 +86,14 @@ final class Tests {
 			$target_len = mb_strlen( $target );
 			if ( $target_len < 1 || $target_len > 200 || ! preg_match( '#^(/|https://|http://)#', $target ) ) {
 				$errors['goal_target'] = __( 'Enter the address the link goes to, starting with / or https://.', 'performant-ab-testing' );
+			}
+		} elseif ( 'scroll' === $goal || 'time' === $goal ) {
+			$target = self::number_target( $goal, $target );
+			if ( null === $target ) {
+				$errors['goal_target'] = 'scroll' === $goal
+					? __( 'Enter a depth between 10 and 100.', 'performant-ab-testing' )
+					: __( 'Enter a number of seconds between 5 and 600.', 'performant-ab-testing' );
+				$target                = '';
 			}
 		} else {
 			$target = '';
@@ -99,7 +124,7 @@ final class Tests {
 
 		if ( $errors ) {
 			return new WP_Error(
-				'perfab_invalid',
+				$bad_goal ? 'perfab_bad_goal' : 'perfab_invalid',
 				__( 'Check the highlighted fields.', 'performant-ab-testing' ),
 				array(
 					'status' => 400,

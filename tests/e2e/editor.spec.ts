@@ -48,4 +48,21 @@ test.describe( 'Add and edit a draft test', () => {
 		await page.goto( OUR_SCREEN as string );
 		await expect( page.getByText( 'Never saved' ) ).toHaveCount( 0 );
 	} );
+
+	test( 'a time goal shows its seconds field and its error', async ( { page, requestUtils } ) => {
+		const published = await requestUtils.createPage( { title: 'Editor time page', content: 'x', status: 'publish' } );
+		await page.goto( `${ OUR_SCREEN as string }&action=new` );
+		await page.getByLabel( 'Name', { exact: true } ).fill( 'Time goal test' );
+		await page.getByLabel( 'Page address' ).fill( published.link );
+		await page.getByLabel( 'Time on the page' ).check();
+		await expect( page.getByLabel( 'Seconds the page is in view' ) ).toBeVisible();
+		await page.getByLabel( 'Conversion rate now, in percent' ).fill( '10' );
+		await page.getByLabel( 'Smallest lift worth finding, in percent' ).fill( '25' );
+		await page.getByLabel( 'Seconds the page is in view' ).fill( '4' );
+		await page.getByRole( 'button', { name: 'Save draft' } ).click();
+		await expect( page.getByText( 'Enter a number of seconds between 5 and 600.' ) ).toBeVisible();
+		await page.getByLabel( 'Seconds the page is in view' ).fill( '10' );
+		await page.getByRole( 'button', { name: 'Save draft' } ).click();
+		await expect( page.getByRole( 'heading', { name: /Each version needs/ } ) ).toBeVisible();
+	} );
 } );
