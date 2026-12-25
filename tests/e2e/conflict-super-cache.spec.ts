@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { countsOf, pluginInstalled, wp } from './utils/conflict';
+import { countsOf, expectSetting, pluginInstalled, wp } from './utils/conflict';
 import { fixedDraws, labContext, labMarkPage, labSetUp, labTearDown, seedTest, type LabPages } from './utils/lab';
 
 // SPEC F7, WP Super Cache criterion; §15 question 2. Nightly: the plugin is only in the nightly stack, so elsewhere every test here skips, with that reason.
@@ -14,6 +14,9 @@ test.describe( 'WP Super Cache @conflict', () => {
 		test.skip( ! pluginInstalled( SLUG ), 'the nightly stack did not install WP Super Cache' );
 		wp( `plugin activate ${ SLUG }` );
 		wp( 'eval \'wp_cache_setting( "cache_enabled", true ); wp_cache_setting( "super_cache_enabled", true ); \'' );
+		for ( const key of [ 'cache_enabled', 'super_cache_enabled' ] ) {
+			expectSetting( `WP Super Cache ${ key }`, wp( `eval 'echo wp_cache_setting( "${ key }" ) ? 1 : 0;'` ), [ '1' ] );
+		}
 		pages = await labSetUp( requestUtils );
 		const seeded = await seedTest( requestUtils, { post_id: pages.classic.id, status: 'running' } );
 		testId = seeded.id;
@@ -46,8 +49,8 @@ test.describe( 'WP Super Cache @conflict', () => {
 		expect( shown ).toEqual( new Set( [ 'a', 'b' ] ) );
 		await expect.poll( () => { const c = countsOf( testId ); return c.view_a + c.view_b; } ).toBe( 20 );
 
-		// End: Transitions calls Purge::page(), which must delete the supercache file.
-		wp( `eval '\\Performant\\AbTesting\\Purge::page( ${ pages.classic.id } );'` );
+		// End the test as the user does: Transitions::end purges the page, which must delete the supercache file.
+		expect( wp( `eval 'var_dump( \\Performant\\AbTesting\\Transitions::end( ${ testId } ) );'` ) ).toContain( 'bool(true)' );
 		const after = await ( await anonymous.request.get( pages.classic.link ) ).text();
 		expect( after ).not.toMatch( CACHED ); // regenerated, so not the old copy
 		await anonymous.close();
