@@ -17,7 +17,11 @@ test.describe( 'Contact Form 7 @conflict', () => {
 		testId = ( await seedTest( requestUtils, { post_id: pages.classic.id, status: 'running', goal: 'form' } ) ).id;
 
 		const formId = wp( 'post list --post_type=wpcf7_contact_form --field=ID --posts_per_page=1' ).trim().split( '\n' ).pop();
-		expect( Number( formId ) ).toBeGreaterThan( 0 );
+		expect( Number( formId ), 'Contact Form 7 has a default form' ).toBeGreaterThan( 0 );
+		const fields = wp( `post get ${ formId } --field=post_content` );
+		for ( const name of [ 'your-name', 'your-email', 'your-subject', 'your-message' ] ) {
+			expect( fields, `the default form has the ${ name } field` ).toContain( name );
+		}
 		// Mail goes nowhere real: the form's mail is sent through a filter that always succeeds.
 		testsCli( `mkdir -p wp-content/mu-plugins && printf '%s' '<?php add_filter( "pre_wp_mail", "__return_true" );' > wp-content/mu-plugins/abtestlab-mail.php` );
 		const content = `<!-- wp:group {"className":"perfab-${ testId }-a"} --><div class="wp-block-group perfab-${ testId }-a"><p>A</p></div><!-- /wp:group -->`
@@ -30,7 +34,9 @@ test.describe( 'Contact Form 7 @conflict', () => {
 		if ( pluginInstalled( SLUG ) ) {
 			wp( `plugin deactivate ${ SLUG }` );
 		}
-		await labTearDown( requestUtils );
+		if ( pages ) {
+			await labTearDown( requestUtils );
+		}
 	} );
 
 	test( 'a rejected form sends no conv; mail sent sends one', async ( { browser } ) => {

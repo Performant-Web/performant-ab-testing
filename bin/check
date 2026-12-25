@@ -248,12 +248,12 @@ e2e_ci_details() {
 	fi
 }
 
-# The nightly conflict specs (SPEC F7, §15) need these two plugins in the tests site, not
+# The nightly conflict specs (SPEC F7, §11, §15) need these plugins in the tests site, not
 # activated: the specs do that. LiteSpeed is pinned to the release §15 was read from. With no
 # downloads.wordpress.org (a developer's sandbox) say so and go on; the specs then skip.
 install_conflict_plugins() {
 	local spec slug
-	for spec in litespeed-cache:--version=7.9.5 wp-super-cache:; do
+	for spec in litespeed-cache:--version=7.9.5 wp-super-cache: elementor: contact-form-7: complianz-gdpr:; do
 		slug="${spec%%:*}"
 		if ! in_stack "runuser -u www-data -- wp plugin is-installed $slug || runuser -u www-data -- wp plugin install $slug ${spec#*:}" >/dev/null 2>&1; then
 			echo "conflict plugins: $slug not installed"
