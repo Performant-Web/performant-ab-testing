@@ -18,6 +18,13 @@ export function countsOf( testId: number ): Record< string, number > {
 	return JSON.parse( out.trim().split( '\n' ).pop() as string );
 }
 
+/** Fail with the setting's own name when a value read back is not the one the spec wrote. */
+export function expectSetting( what: string, actual: string, expected: string[] ): void {
+	if ( ! expected.includes( actual.trim() ) ) {
+		throw new Error( `${ what } is ${ actual.trim() || '(empty)' }, expected ${ expected.join( ' or ' ) }` );
+	}
+}
+
 /** The head of an HTML page, up to </head>. */
 export function headOf( html: string ): string {
 	return html.slice( 0, html.indexOf( '</head>' ) );

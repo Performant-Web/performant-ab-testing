@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { countsOf, headOf, pluginInstalled, wp } from './utils/conflict';
+import { countsOf, expectSetting, headOf, pluginInstalled, wp } from './utils/conflict';
 import { fixedDraws, labContext, labMarkPage, labSetUp, labTearDown, seedTest, type LabPages } from './utils/lab';
 
 // SPEC F7, LiteSpeed Cache criterion; §15 questions 1 and 3. Nightly: the plugin is only in the nightly stack, so elsewhere every test here skips, with that reason.
@@ -19,6 +19,10 @@ for ( const [ name, value ] of [ [ 'Deferred', 1 ], [ 'Delayed', 2 ] ] as const 
 				wp( `litespeed-option set ${ key } true` );
 			}
 			wp( `litespeed-option set optm-js_defer ${ value }` );
+			for ( const key of OPTIMISE ) {
+				expectSetting( `LiteSpeed option ${ key }`, wp( `litespeed-option get ${ key }` ), [ '1', 'true' ] );
+			}
+			expectSetting( 'LiteSpeed option optm-js_defer', wp( 'litespeed-option get optm-js_defer' ), [ String( value ) ] );
 			pages = await labSetUp( requestUtils );
 			testId = ( await seedTest( requestUtils, { post_id: pages.classic.id, status: 'running' } ) ).id;
 			await labMarkPage( requestUtils, 'classic', pages.classic.id, testId );
