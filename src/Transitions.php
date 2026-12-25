@@ -65,32 +65,35 @@ final class Transitions {
 	/**
 	 * The planned sample was reached.
 	 *
-	 * @param int    $id     The test id.
-	 * @param string $result The F6 result slug.
+	 * @param int|array<string,mixed> $test     The test id, or the row as the check read it.
+	 * @param string                  $result   The F6 result slug.
+	 * @param bool                    $in_check True from the check, which asks once for the whole run whether any test still runs.
 	 * @return bool True only when this call changed the row.
 	 */
-	public static function reach( int $id, string $result ): bool {
-		return self::automatic( $id, 'complete', $result );
+	public static function reach( int|array $test, string $result, bool $in_check = false ): bool {
+		return self::automatic( $test, 'complete', $result, $in_check );
 	}
 
 	/**
 	 * The time ran out before the planned sample.
 	 *
-	 * @param int $id The test id.
+	 * @param int|array<string,mixed> $test     The test id, or the row as the check read it.
+	 * @param bool                    $in_check See reach().
 	 * @return bool True only when this call changed the row.
 	 */
-	public static function expire( int $id ): bool {
-		return self::automatic( $id, 'expired', 'early' );
+	public static function expire( int|array $test, bool $in_check = false ): bool {
+		return self::automatic( $test, 'expired', 'early', $in_check );
 	}
 
 	/**
 	 * The page is no longer published.
 	 *
-	 * @param int $id The test id.
+	 * @param int|array<string,mixed> $test     The test id, or the row as the check read it.
+	 * @param bool                    $in_check See reach().
 	 * @return bool True only when this call changed the row.
 	 */
-	public static function page_gone( int $id ): bool {
-		return self::automatic( $id, 'stopped', 'early' );
+	public static function page_gone( int|array $test, bool $in_check = false ): bool {
+		return self::automatic( $test, 'stopped', 'early', $in_check );
 	}
 
 	/**
@@ -222,30 +225,32 @@ final class Transitions {
 	}
 
 	/**
-	 * A transition the check or a page change makes: running to $to.
+	 * A transition the check or a page change makes: running to $to. Reads the row only when given an id.
 	 *
-	 * @param int    $id     The test id.
-	 * @param string $to     The new status.
-	 * @param string $result The result slug.
+	 * @param int|array<string,mixed> $test     The test id, or the row.
+	 * @param string                  $to       The new status.
+	 * @param string                  $result   The result slug.
+	 * @param bool                    $in_check Whether the check asks about running tests once, after its loop.
 	 */
-	private static function automatic( int $id, string $to, string $result ): bool {
-		$test = Tests::get( $id );
-		if ( null === $test || 'running' !== $test['status'] ) {
+	private static function automatic( int|array $test, string $to, string $result, bool $in_check ): bool {
+		$row = is_array( $test ) ? $test : Tests::get( $test );
+		if ( null === $row || 'running' !== $row['status'] ) {
 			return false;
 		}
-		return self::move( $test, 'running', $to, array( 'ended' => Clock::mysql() ), $result );
+		return self::move( $row, 'running', $to, array( 'ended' => Clock::mysql() ), $result, $in_check );
 	}
 
 	/**
 	 * The four steps, then what follows when the test left running.
 	 *
-	 * @param array<string,mixed> $test   The test row.
-	 * @param string              $from   The status it must be in.
-	 * @param string              $to     The new status.
-	 * @param array<string,mixed> $fields Fields to write with it.
-	 * @param string              $result The result slug, or '' when none is set.
+	 * @param array<string,mixed> $test     The test row.
+	 * @param string              $from     The status it must be in.
+	 * @param string              $to       The new status.
+	 * @param array<string,mixed> $fields   Fields to write with it.
+	 * @param string              $result   The result slug, or '' when none is set.
+	 * @param bool                $in_check True when the check asks once after its loop instead.
 	 */
-	private static function move( array $test, string $from, string $to, array $fields, string $result ): bool {
+	private static function move( array $test, string $from, string $to, array $fields, string $result, bool $in_check = false ): bool {
 		$id = (int) $test['id'];
 		if ( '' !== $result ) {
 			$fields['result'] = $result;
@@ -274,7 +279,7 @@ final class Transitions {
 			 * @param string $result  The result slug.
 			 */
 			do_action( 'perfab_test_finished', $id, $to, $result );
-			if ( ! Tests::has_running() ) {
+			if ( ! $in_check && ! Tests::has_running() ) {
 				Jobs::unschedule( Lifecycle::CHECK_HOOK );
 			}
 		}

@@ -92,12 +92,16 @@ final class Jobs {
 		}
 
 		$limit = self::max_days() * DAY_IN_SECONDS;
+		$moved = false;
 		foreach ( $tests as $test ) {
-			$id = (int) $test['id'];
-			self::apply( $test, $counts[ $id ], $pages, $limit );
+			$moved = self::apply( $test, $counts[ (int) $test['id'] ], $pages, $limit ) || $moved;
 			if ( '' !== (string) $wpdb->last_error ) {
 				return (string) $wpdb->last_error;
 			}
+		}
+		// One read for the whole run: the schedule goes only when no test is left running.
+		if ( $moved && ! Tests::has_running() ) {
+			Schedule::unschedule( Lifecycle::CHECK_HOOK );
 		}
 		return null;
 	}
@@ -109,22 +113,21 @@ final class Jobs {
 	 * @param array<string,int>   $counts Its counts.
 	 * @param array<int,string>   $pages  Post id to status.
 	 * @param int                 $limit  Seconds a test may run.
+	 * @return bool True when this test changed status.
 	 */
-	private static function apply( array $test, array $counts, array $pages, int $limit ): void {
-		$id      = (int) $test['id'];
+	private static function apply( array $test, array $counts, array $pages, int $limit ): bool {
 		$planned = (int) $test['planned'];
 		if ( $counts['view_a'] >= $planned && $counts['view_b'] >= $planned ) {
-			Transitions::reach( $id, Stats::result( 'complete', $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] ) );
-			return;
+			return Transitions::reach( $test, Stats::result( 'complete', $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] ), true );
 		}
 		$started = strtotime( $test['started'] . ' UTC' );
 		if ( false !== $started && Clock::now() > $started + $limit ) {
-			Transitions::expire( $id );
-			return;
+			return Transitions::expire( $test, true );
 		}
 		if ( 'publish' !== ( $pages[ (int) $test['post_id'] ] ?? '' ) ) {
-			Transitions::page_gone( $id );
+			return Transitions::page_gone( $test, true );
 		}
+		return false;
 	}
 
 	/**
