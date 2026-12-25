@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 
 // wp-content/debug.log of the site under test, read and cleared through wp-env's tests-cli
-// container, or directly when the tests run inside the site's own container (bin/check sets
+// container (its stderr is kept, so a failed command says why), or directly when the tests run inside the site's own container (bin/check sets
 // PERFAB_WP_ROOT to the WordPress folder).
 const PLUGIN_PATH = 'plugins/performant-ab-testing/';
 
 export function testsCli( script: string ): string {
-	const options = { encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] } as const;
+	const options = { encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'pipe' ] } as const;
 	const root = process.env.PERFAB_WP_ROOT;
 	if ( root ) {
 		return execFileSync( 'sh', [ '-c', script ], { ...options, cwd: root } );
