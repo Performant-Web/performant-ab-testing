@@ -77,6 +77,7 @@ final class Head {
 			'g' => (string) $row['goal'],
 			't' => 'link' === $row['goal'] ? (string) $row['goal_target'] : '',
 			'n' => current_user_can( 'edit_post', $post_id ) ? 1 : 0,
+			's' => (int) $row['split'],
 		);
 		$json   = wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES );
 		echo '<script id="perfab-js" data-no-optimize="1" data-no-defer="1">' . trim( $code ) . 'perfab(' . $json . ');</script>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Our own file and JSON with tags escaped.

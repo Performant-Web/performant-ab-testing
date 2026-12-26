@@ -11,6 +11,15 @@ test( 'letterFor: below 0.5 is a, 0.5 and above is b', () => {
 	assert.equal( letterFor( 0.7 ), 'b' );
 } );
 
+test( 'letterFor: the draw at the boundary of a share', () => {
+	assert.equal( letterFor( 0.4999, 50 ), 'a' );
+	assert.equal( letterFor( 0.5, 50 ), 'b' );
+	assert.equal( letterFor( 0.6999, 30 ), 'a' );
+	assert.equal( letterFor( 0.7, 30 ), 'b' );
+	assert.equal( letterFor( 0.5, undefined ), 'b' );
+	assert.equal( letterFor( 0.4999, undefined ), 'a' );
+} );
+
 test( 'messageFor: late', () => {
 	assert.deepEqual( messageFor( 57, true, 1, 1, '' ), { t: 57, e: 'late' } );
 } );

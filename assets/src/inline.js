@@ -3,8 +3,8 @@
  * It reads and writes no cookie or storage. Printed inline by Front\Head after the style tag.
  */
 
-/** Below 0.5 is A; 0.5 and above is B. */
-const letterFor = ( draw ) => ( draw < 0.5 ? 'a' : 'b' );
+/** Below (100 - s) / 100 is A; that and above is B. A missing or non-numeric share is 50. */
+const letterFor = ( draw, s ) => ( draw < ( 100 - ( s > 0 ? s : 50 ) ) / 100 ? 'a' : 'b' );
 
 /**
  * The one message of a page view: late, missing (no A mark or no B mark) or view.
@@ -57,14 +57,14 @@ if ( typeof module !== 'undefined' && module.exports ) {
 	module.exports = { letterFor, messageFor, clickHit, linkHit, formHit, mailSentHit };
 }
 
-/** @param {{u:string,i:number,g:string,t:string,n:number}} c The config. */
+/** @param {{u:string,i:number,g:string,t:string,n:number,s:number}} c The config. */
 window.perfab = function ( c ) {
 	const d = document;
 	const late = !! d.body;
 	let letter = '';
 	let sent = false;
 	if ( ! late ) {
-		letter = letterFor( Math.random() );
+		letter = letterFor( Math.random(), c.s );
 		if ( 'b' === letter ) {
 			d.documentElement.classList.add( 'perfab-show-' + c.i + '-b' );
 		}

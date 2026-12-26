@@ -280,6 +280,7 @@ function abtestlab_seed_test( WP_REST_Request $request ) {
 			'goal_target' => (string) ( $request->get_param( 'goal_target' ) ?: ( 'link' === $goal ? '/signup/team/' : '' ) ),
 			'rate'        => (string) ( $request->get_param( 'rate' ) ?: '5' ),
 			'lift'        => (string) ( $request->get_param( 'lift' ) ?: '20' ),
+			'split'       => (string) ( $request->get_param( 'split' ) ?: '50' ),
 		)
 	);
 	if ( is_wp_error( $id ) ) {

@@ -85,7 +85,7 @@ class HeadScriptTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '"u":"/wp-json/performant-ab/v1/count"', $out );
 		$this->assertStringContainsString( '"i":' . $this->test . ',"g":"link"', $out );
 		$this->assertStringContainsString( '"t":"/a\\u0022\\u003C/script\\u003E"', $out );
-		$this->assertStringContainsString( '"n":0});</script>', $out );
+		$this->assertStringContainsString( '"n":0,"s":50});</script>', $out );
 		$this->assertSame( 1, substr_count( $out, '</script>' ) );
 	}
 
@@ -96,7 +96,7 @@ class HeadScriptTest extends WP_UnitTestCase {
 
 	public function test_editor_gets_n_1() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$this->assertStringContainsString( '"n":1}', $this->head() );
+		$this->assertStringContainsString( '"n":1,"s":50}', $this->head() );
 	}
 
 	public function test_draft_alone_prints_no_script() {
@@ -110,6 +110,15 @@ class HeadScriptTest extends WP_UnitTestCase {
 		ob_start();
 		Head::print_style();
 		$this->assertStringNotContainsString( '<script', (string) ob_get_clean() );
+	}
+
+	public function test_share_30_differs_from_share_50_only_in_s() {
+		$at_50 = $this->head();
+		global $wpdb;
+		$wpdb->update( Lifecycle::tests_table(), array( 'split' => 30 ), array( 'id' => $this->test ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$at_30 = $this->head();
+		$this->assertStringContainsString( '"s":30}', $at_30 );
+		$this->assertSame( $at_50, str_replace( '"s":30}', '"s":50}', $at_30 ) );
 	}
 
 	public function test_one_query_of_ours() {
