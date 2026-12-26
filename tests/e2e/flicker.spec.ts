@@ -163,7 +163,12 @@ for ( const c of SHIFT_CASES ) {
 					() =>
 						new Promise< { shifts: number; cls: boolean } >( ( resolve ) => {
 							const seen: PerformanceEntry[] = [];
-							new PerformanceObserver( ( list ) => seen.push( ...list.getEntries() ) ).observe( { type: 'layout-shift', buffered: true } );
+							// As in the test above: a shift whose every source is the theme's own header or navigation is not ours.
+							const ours = ( e: PerformanceEntry ) => {
+								const sources = ( ( e as unknown as { sources?: { node: Node | null }[] } ).sources ) ?? [];
+								return ! sources.length || ! sources.every( ( x ) => x.node?.parentElement?.closest( 'header, nav' ) );
+							};
+							new PerformanceObserver( ( list ) => seen.push( ...list.getEntries().filter( ours ) ) ).observe( { type: 'layout-shift', buffered: true } );
 							setTimeout( () => resolve( { shifts: seen.length, cls: ( window as unknown as { __seen: { cls: boolean } } ).__seen.cls } ), 300 );
 						} )
 				);
