@@ -87,3 +87,36 @@ test.describe( 'A tested page stays one cacheable page', () => {
 		await context.close();
 	} );
 } );
+
+// §12 v0.2, F10 criterion 10: the same bytes for a share-30 test and for a scroll-goal test.
+for ( const c of [
+	{ label: 'a share-30 test', page: 'classic', test: { goal: 'click', split: 30 } },
+	{ label: 'a scroll-goal test', page: 'long', test: { goal: 'scroll', goal_target: '50' } },
+] as const ) {
+	test.describe( `A page with ${ c.label } stays one cacheable page`, () => {
+		let pages: LabPages;
+
+		test.beforeAll( async ( { requestUtils } ) => {
+			pages = await labSetUp( requestUtils );
+			const { id } = await seedTest( requestUtils, { post_id: pages[ c.page ].id, status: 'running', ...c.test } );
+			await labMarkPage( requestUtils, c.page, pages[ c.page ].id, id );
+		} );
+
+		test.afterAll( async ( { requestUtils } ) => {
+			await labTearDown( requestUtils );
+			testsCli( 'wp option delete perfab_pages || true' );
+		} );
+
+		test( 'two logged-out requests are byte-for-byte equal with no Set-Cookie', async ( { browser } ) => {
+			const context = await labContext( browser );
+			const first = await context.request.get( pages[ c.page ].link );
+			const second = await context.request.get( pages[ c.page ].link );
+			const body = await first.body();
+			expect( body.toString(), 'the page prints our script' ).toContain( 'id="perfab-js"' );
+			expect( ( await second.body() ).equals( body ), 'the two bodies are the same bytes' ).toBe( true );
+			expect( first.headers()[ 'set-cookie' ] ).toBeUndefined();
+			expect( second.headers()[ 'set-cookie' ] ).toBeUndefined();
+			await context.close();
+		} );
+	} );
+}

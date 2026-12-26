@@ -1,6 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { testsCli } from './utils/debug-log';
-import { fixedDraws, labContext, settled, labMarkPage, labPageChanged, labSetUp, labState, labTearDown, seedTest, type LabPages } from './utils/lab';
+import { fixedDraws, labContext, settled, SHARE_30_DRAWS, labMarkPage, labPageChanged, labSetUp, labState, labTearDown, seedTest, type LabPages } from './utils/lab';
 
 // F3: the inline script shows a version before the first paint, never shifts the layout, and fails safe.
 test.describe( 'No flicker', () => {
@@ -119,3 +119,63 @@ test.describe( 'No flicker', () => {
 		expect( counted ).toHaveLength( 0 );
 	} );
 } );
+
+// §12 v0.2, F10 criterion 10: the same criteria with a share of 30 and with a scroll goal.
+const SHIFT_CASES = [
+	{ label: 'a running share-30 test', page: 'classic', test: { goal: 'click', split: 30 } },
+	{ label: 'a scroll-goal test', page: 'long', test: { goal: 'scroll', goal_target: '50' } },
+	{ label: 'a time-goal test', page: 'long', test: { goal: 'time', goal_target: '10' } },
+] as const;
+
+for ( const c of SHIFT_CASES ) {
+	test.describe( `No flicker with ${ c.label }`, () => {
+		let pages: LabPages;
+		let id: number;
+
+		test.beforeAll( async ( { requestUtils } ) => {
+			pages = await labSetUp( requestUtils );
+			id = ( await seedTest( requestUtils, { post_id: pages[ c.page ].id, status: 'running', ...c.test } ) ).id;
+			await labMarkPage( requestUtils, c.page, pages[ c.page ].id, id );
+		} );
+
+		test.afterAll( async ( { requestUtils } ) => {
+			await labTearDown( requestUtils );
+			testsCli( 'wp option delete perfab_pages || true' );
+		} );
+
+		test( 'the version is set before the first element and 20 loads report no layout shift', async ( { browser } ) => {
+			const context = await labContext( browser );
+			const page = await context.newPage();
+			await fixedDraws( page, SHARE_30_DRAWS );
+			await page.addInitScript( ( testId ) => {
+				const w = window as unknown as { __seen: { cls: boolean } };
+				w.__seen = { cls: false };
+				new MutationObserver( () => {
+					const html = document.documentElement;
+					if ( html.classList.contains( `perfab-${ testId }-b` ) || html.classList.contains( `perfab-${ testId }-a` ) ) {
+						w.__seen.cls = true;
+					}
+				} ).observe( document, { childList: true, subtree: true } );
+			}, id );
+			for ( let n = 0; n < 20; n++ ) {
+				await page.goto( pages[ c.page ].link );
+				const result = await page.evaluate(
+					() =>
+						new Promise< { shifts: number; cls: boolean } >( ( resolve ) => {
+							const seen: PerformanceEntry[] = [];
+							// As in the test above: a shift whose every source is the theme's own header or navigation is not ours.
+							const ours = ( e: PerformanceEntry ) => {
+								const sources = ( ( e as unknown as { sources?: { node: Node | null }[] } ).sources ) ?? [];
+								return ! sources.length || ! sources.every( ( x ) => x.node?.parentElement?.closest( 'header, nav' ) );
+							};
+							new PerformanceObserver( ( list ) => seen.push( ...list.getEntries().filter( ours ) ) ).observe( { type: 'layout-shift', buffered: true } );
+							setTimeout( () => resolve( { shifts: seen.length, cls: ( window as unknown as { __seen: { cls: boolean } } ).__seen.cls } ), 300 );
+						} )
+				);
+				expect( result.cls ).toBe( false );
+				expect( result.shifts ).toBe( 0 );
+			}
+			await context.close();
+		} );
+	} );
+}
