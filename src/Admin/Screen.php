@@ -417,7 +417,7 @@ final class Screen {
 		if ( null === $counts || ! in_array( $test['status'], array( 'complete', 'stopped', 'expired' ), true ) ) {
 			return '';
 		}
-		return Verdict::first_sentence( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] );
+		return Verdict::first_sentence( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'], (int) $test['split'] );
 	}
 
 	/**

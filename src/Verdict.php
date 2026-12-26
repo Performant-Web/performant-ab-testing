@@ -26,11 +26,12 @@ final class Verdict {
 	 * @param int    $xa      Conversions of A.
 	 * @param int    $nb      Views of B.
 	 * @param int    $xb      Conversions of B.
+	 * @param int    $split   B's share of page views, in percent.
 	 * @return string The text, or an empty string for an empty or unknown result.
 	 */
-	public static function text( string $result, string $status, int $planned, int $lift, int $na, int $xa, int $nb, int $xb ): string {
+	public static function text( string $result, string $status, int $planned, int $lift, int $na, int $xa, int $nb, int $xb, int $split = 50 ): string {
 		return match ( $result ) {
-			'early'         => self::early( $status, $planned, $na, $nb ),
+			'early'         => self::early( $status, $planned, $na, $nb, $split ),
 			'srm'           => self::srm( $na, $nb ),
 			'too_few'       => self::too_few( $xa, $xb ),
 			'b_better'      => self::converted( 'B', $na, $xa, $nb, $xb ),
@@ -51,10 +52,11 @@ final class Verdict {
 	 * @param int    $xa      Conversions of A.
 	 * @param int    $nb      Views of B.
 	 * @param int    $xb      Conversions of B.
+	 * @param int    $split   B's share of page views, in percent.
 	 * @return string The text up to and including its first full stop and space.
 	 */
-	public static function first_sentence( string $result, string $status, int $planned, int $lift, int $na, int $xa, int $nb, int $xb ): string {
-		$text = self::text( $result, $status, $planned, $lift, $na, $xa, $nb, $xb );
+	public static function first_sentence( string $result, string $status, int $planned, int $lift, int $na, int $xa, int $nb, int $xb, int $split = 50 ): string {
+		$text = self::text( $result, $status, $planned, $lift, $na, $xa, $nb, $xb, $split );
 		$end  = strpos( $text, '. ' );
 
 		return false === $end ? $text : substr( $text, 0, $end + 1 );
@@ -67,9 +69,10 @@ final class Verdict {
 	 * @param int    $planned The planned views per version.
 	 * @param int    $na      Views of A.
 	 * @param int    $nb      Views of B.
+	 * @param int    $split   B's share of page views, in percent.
 	 */
-	private static function early( string $status, int $planned, int $na, int $nb ): string {
-		$counts = self::counts_of_planned( $na, $nb, $planned );
+	private static function early( string $status, int $planned, int $na, int $nb, int $split ): string {
+		$counts = self::counts_of_planned( $na, $nb, $planned, $split );
 
 		if ( 'expired' === $status ) {
 			return sprintf(
@@ -174,8 +177,20 @@ final class Verdict {
 	 * @param int $na      Views of A.
 	 * @param int $nb      Views of B.
 	 * @param int $planned The planned views per version.
+	 * @param int $split   B's share of page views, in percent.
 	 */
-	private static function counts_of_planned( int $na, int $nb, int $planned ): string {
+	private static function counts_of_planned( int $na, int $nb, int $planned, int $split ): string {
+		if ( 50 !== $split ) {
+			return sprintf(
+				/* translators: 1: views of A, 2: views of B, 3: the planned views for A, 4: the planned views for B; all formatted as numbers. */
+				__( 'A: %1$s views, B: %2$s, of %3$s for A and %4$s for B', 'performant-ab-testing' ),
+				number_format_i18n( $na ),
+				number_format_i18n( $nb ),
+				number_format_i18n( $planned ),
+				number_format_i18n( Stats::planned_b( $planned, $split ) )
+			);
+		}
+
 		return sprintf(
 			/* translators: 1: views of A, 2: views of B, 3: the planned views per version; all formatted as numbers. */
 			__( 'A: %1$s views, B: %2$s, of %3$s each', 'performant-ab-testing' ),

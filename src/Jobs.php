@@ -117,8 +117,9 @@ final class Jobs {
 	 */
 	private static function apply( array $test, array $counts, array $pages, int $limit ): bool {
 		$planned = (int) $test['planned'];
-		if ( $counts['view_a'] >= $planned && $counts['view_b'] >= $planned ) {
-			return Transitions::reach( $test, Stats::result( 'complete', $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] ), true );
+		$split   = (int) $test['split'];
+		if ( $counts['view_a'] >= $planned && $counts['view_b'] >= Stats::planned_b( $planned, $split ) ) {
+			return Transitions::reach( $test, Stats::result( 'complete', $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'], $split ), true );
 		}
 		$started = strtotime( $test['started'] . ' UTC' );
 		if ( false !== $started && Clock::now() > $started + $limit ) {
