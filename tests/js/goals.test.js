@@ -1,7 +1,7 @@
 // Run with `npm run test:js` (Node's own test runner, so no dependency).
 const test = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
-const { scrollHit, timeLeft, frameThrottle } = require( '../../assets/src/goals.js' );
+const { scrollHit, timeLeft, frameThrottle, watchTime } = require( '../../assets/src/goals.js' );
 
 test( 'scrollHit: the bottom edge at or past the target', () => {
 	assert.equal( scrollHit( 1000, 800, 3000, 50 ), true );
@@ -32,4 +32,39 @@ test( 'frameThrottle: many events in one frame run the check once', () => {
 	assert.equal( runs, 1 );
 	onScroll();
 	assert.equal( queue.length, 1 );
+} );
+
+test( 'watchTime: hidden at 6 s clears the timer; shown again waits the 4 s left, then sends once', () => {
+	let now = 0;
+	const timers = [];
+	const cleared = [];
+	const win = {
+		performance: { now: () => now },
+		setTimeout: ( fn, ms ) => timers.push( { fn, ms } ) && timers.length,
+		clearTimeout: ( id ) => cleared.push( id ),
+	};
+	const listeners = [];
+	const doc = {
+		visibilityState: 'visible',
+		addEventListener: ( type, fn ) => listeners.push( fn ),
+		removeEventListener: ( type, fn ) => listeners.splice( listeners.indexOf( fn ), 1 ),
+	};
+	let sends = 0;
+	watchTime( win, doc, 10, () => sends++ );
+	assert.deepEqual( timers.map( ( t ) => t.ms ), [ 10000 ] );
+
+	now = 6000;
+	doc.visibilityState = 'hidden';
+	listeners[ 0 ]();
+	assert.deepEqual( cleared, [ 1 ] );
+
+	now = 60000;
+	doc.visibilityState = 'visible';
+	listeners[ 0 ]();
+	assert.deepEqual( timers.map( ( t ) => t.ms ), [ 10000, 4000 ] );
+	assert.equal( sends, 0 );
+
+	timers[ 1 ].fn();
+	assert.equal( sends, 1 );
+	assert.equal( listeners.length, 0 );
 } );
