@@ -165,7 +165,7 @@ class StatsTest extends WP_UnitTestCase {
 	 * @param int|null $expected The estimate, or null.
 	 */
 	public function test_estimate_follows_the_pace( int $planned, int $m, float $days, ?int $expected ): void {
-		$this->assertSame( $expected, Stats::estimate( $planned, $m, $days ) );
+		$this->assertSame( $expected, Stats::estimate_for( $planned, $planned, $m, $m, $days ) );
 	}
 
 	/**

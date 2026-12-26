@@ -175,6 +175,26 @@ class ReportTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'No page view has been counted yet.', $out );
 	}
 
+	public function test_a_share_of_30_shows_both_planned_samples_and_the_estimate(): void {
+		$counts = array(
+			'view_a' => 1240,
+			'conv_a' => 130,
+			'view_b' => 480,
+			'conv_b' => 60,
+		);
+		$id     = $this->make( 'running', 10 * DAY_IN_SECONDS, $counts, array(), array( 'split' => '30' ) );
+		$out    = $this->output( $id );
+		$this->assertStringContainsString( 'A 1,240 · B 480 of 4,331 and 1,857', $out );
+		$this->assertStringContainsString( 'about 29 more days', $out );
+		$this->assert_no_rate( $out );
+	}
+
+	public function test_a_share_of_30_with_no_view_of_b_yet(): void {
+		$id  = $this->make( 'running', 2 * DAY_IN_SECONDS, array( 'view_a' => 40 ), array(), array( 'split' => '30' ) );
+		$out = $this->output( $id );
+		$this->assertStringContainsString( 'No page view has been counted yet.', $out );
+	}
+
 	public function test_no_view_of_one_version_yet(): void {
 		$id  = $this->make( 'running', 2 * DAY_IN_SECONDS, array( 'view_a' => 40 ) );
 		$out = $this->output( $id );

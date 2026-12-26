@@ -336,7 +336,7 @@ final class Status {
 			array(
 				'key'    => 'uneven',
 				'colour' => 'amber',
-				'when'   => static fn( array $t, array $c ): bool => $running( $t ) && $views( $c ) >= 100 && Stats::srm( $c['view_a'], $c['view_b'] ) > 10.828,
+				'when'   => static fn( array $t, array $c ): bool => $running( $t ) && $views( $c ) >= 100 && Stats::srm( $c['view_a'], $c['view_b'], (int) ( $t['split'] ?? 50 ) ) > 10.828,
 				/* translators: 1: test name, 2: views of A, 3: views of B. */
 				'text'   => static fn( array $t, array $c ): string => sprintf( __( 'The two versions of "%1$s" are not getting equal traffic (A: %2$s, B: %3$s). A cache or an optimisation plugin is treating them differently.', 'performant-ab-testing' ), $name( $t ), number_format_i18n( $c['view_a'] ), number_format_i18n( $c['view_b'] ) ),
 			),
@@ -358,7 +358,8 @@ final class Status {
 	 * @param float               $days Days since it started.
 	 */
 	private static function needs_days( array $test, array $c, float $days ): int {
-		return Stats::estimate( (int) $test['planned'], min( $c['view_a'], $c['view_b'] ), $days ) ?? 0;
+		$planned = (int) $test['planned'];
+		return Stats::estimate_for( $planned, Stats::planned_b( $planned, (int) ( $test['split'] ?? 50 ) ), $c['view_a'], $c['view_b'], $days ) ?? 0;
 	}
 
 	/**

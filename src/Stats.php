@@ -168,31 +168,6 @@ final class Stats {
 	}
 
 	/**
-	 * Days still needed at the pace so far (SPEC F6, the estimate).
-	 *
-	 * Null before a day has passed or while no view has been counted. The caller passes the
-	 * smaller of the two view counts as $m.
-	 *
-	 * @param int   $planned The planned views per version.
-	 * @param int   $m      The smaller view count so far.
-	 * @param float $days   Days since the test started.
-	 * @return int|null Whole days, 0 once the planned sample is reached.
-	 */
-	public static function estimate( int $planned, int $m, float $days ): ?int {
-		if ( $days < 1 || $m <= 0 ) {
-			return null;
-		}
-
-		if ( $m >= $planned ) {
-			return 0;
-		}
-
-		$per_day = $m / $days;
-
-		return (int) ceil( round( ( $planned - $m ) / $per_day, 6 ) );
-	}
-
-	/**
 	 * Days still needed when the two versions have different planned samples (SPEC F9).
 	 *
 	 * Each version is projected at its own pace; the later of the two decides. Null before a day

@@ -139,15 +139,37 @@ final class Report {
 			echo '<tr><th scope="row">' . esc_html( strtoupper( $key ) ) . '</th><td>' . esc_html( number_format_i18n( $counts[ 'view_' . $key ] ) ) . '</td><td>' . esc_html( number_format_i18n( $counts[ 'conv_' . $key ] ) ) . '</td></tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="perfab-progress">' . esc_html(
-			sprintf(
+		echo '<p class="perfab-progress">' . esc_html( self::progress( $test, $counts ) ) . '</p>';
+	}
+
+	/**
+	 * The progress line: the counts against the planned sample, for B's own when the share is not 50.
+	 *
+	 * Shared with the list on the admin screen so the two cannot differ (SPEC F8).
+	 *
+	 * @param array<string,mixed> $test   The test.
+	 * @param array<string,int>   $counts Its counts.
+	 */
+	public static function progress( array $test, array $counts ): string {
+		$planned = (int) $test['planned'];
+		$split   = (int) ( $test['split'] ?? 50 );
+		if ( 50 === $split ) {
+			return sprintf(
 				/* translators: 1: views of A, 2: views of B, 3: the planned sample for each. */
 				__( 'A %1$s · B %2$s of %3$s', 'performant-ab-testing' ),
 				number_format_i18n( $counts['view_a'] ),
 				number_format_i18n( $counts['view_b'] ),
-				number_format_i18n( (int) $test['planned'] )
-			)
-		) . '</p>';
+				number_format_i18n( $planned )
+			);
+		}
+		return sprintf(
+			/* translators: 1: views of A, 2: views of B, 3: A's planned sample, 4: B's planned sample. */
+			__( 'A %1$s · B %2$s of %3$s and %4$s', 'performant-ab-testing' ),
+			number_format_i18n( $counts['view_a'] ),
+			number_format_i18n( $counts['view_b'] ),
+			number_format_i18n( $planned ),
+			number_format_i18n( Stats::planned_b( $planned, $split ) )
+		);
 	}
 
 	/**
@@ -165,8 +187,8 @@ final class Report {
 		if ( $days < 1 ) {
 			return;
 		}
-		$m    = min( $counts['view_a'], $counts['view_b'] );
-		$left = Stats::estimate( (int) $test['planned'], $m, $days );
+		$planned = (int) $test['planned'];
+		$left    = Stats::estimate_for( $planned, Stats::planned_b( $planned, (int) ( $test['split'] ?? 50 ) ), $counts['view_a'], $counts['view_b'], $days );
 		if ( null === $left ) {
 			echo '<p class="perfab-estimate">' . esc_html__( 'No page view has been counted yet.', 'performant-ab-testing' ) . '</p>';
 			return;
