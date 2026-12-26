@@ -152,6 +152,18 @@ class JobsTest extends WP_UnitTestCase {
 		$this->assertSame( 'srm', $test['result'] );
 	}
 
+	public function test_a_share_of_30_with_views_on_30_70_is_not_srm() {
+		// Views that match a 30% share must not read as SRM. Judged against 50/50 they would, so this fails if the share is dropped.
+		$id = $this->running( 2800, 2800, 1200 );
+		$this->set_split( $id, 30 );
+		$this->set_counts_to( $id, 2800, 1200 );
+		Jobs::check();
+		$test = Tests::get( $id );
+		$this->assertSame( 'complete', $test['status'] );
+		$this->assertSame( Stats::result( 'complete', 2800, 0, 1200, 0, 30 ), $test['result'] );
+		$this->assertNotSame( 'srm', $test['result'] );
+	}
+
 	public function test_shares_30_50_and_70_cost_the_same_queries() {
 		$count = function ( array $splits ): int {
 			global $wpdb;
