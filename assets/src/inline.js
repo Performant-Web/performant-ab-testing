@@ -3,6 +3,8 @@
  * It reads and writes no cookie or storage. Printed inline by Front\Head after the style tag.
  */
 
+const { watchScroll, watchTime } = require( './goals' );
+
 /** Below (100 - s) / 100 is A; that and above is B. A missing or non-numeric share is 50. */
 const letterFor = ( draw, s ) => ( draw < ( 100 - ( s > 0 ? s : 50 ) ) / 100 ? 'a' : 'b' );
 
@@ -87,6 +89,12 @@ window.perfab = function ( c ) {
 	// After a view, and only then: one conv per page view, sent as a beacon so a leaving click still counts.
 	const listen = () => {
 		let done = false;
+		const send = () => navigator.sendBeacon( c.u, JSON.stringify( { t: c.i, e: 'conv', v: letter } ) );
+		const target = parseInt( c.t, 10 );
+		if ( ( 'scroll' === c.g || 'time' === c.g ) && target > 0 ) {
+			( 'scroll' === c.g ? watchScroll : watchTime )( window, d, target, send );
+			return;
+		}
 		const hit = ( on, test ) =>
 			d.addEventListener( on, ( e ) => {
 				if ( ! done && e.target.closest && test( e.target ) ) {

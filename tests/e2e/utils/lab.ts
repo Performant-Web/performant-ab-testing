@@ -36,7 +36,7 @@ export async function labContext( browser: Browser ): Promise< BrowserContext > 
 	return browser.newContext( { userAgent: LAB_USER_AGENT, storageState: { cookies: [], origins: [] } } );
 }
 
-export type LabPages = { classic: { id: number; link: string }; landing: { id: number; link: string } };
+export type LabPages = { classic: { id: number; link: string }; landing: { id: number; link: string }; long: { id: number; link: string } };
 
 const LAB_PATH = 'wp-content/mu-plugins/abtestlab.php';
 
@@ -59,23 +59,33 @@ function landingContent( id: number ): string {
 		+ group( `perfab-goal-${ id }`, '<!-- wp:html --><form action="#" method="get" onsubmit="return false"><input type="text" name="q"><input type="submit" value="Send"></form><!-- /wp:html -->' );
 }
 
+/** The long page: a 3,000 px tall body under a link at the top, both versions class-marked (F10). */
+function longContent( id: number ): string {
+	const tall = '<!-- wp:html --><div style="height:3000px"></div><!-- /wp:html -->';
+	return group( `perfab-${ id }-a`, '<!-- wp:paragraph --><p><a href="/about/">Lab long A</a></p><!-- /wp:paragraph -->' )
+		+ group( `perfab-${ id }-b`, '<!-- wp:paragraph --><p><a href="/about/">Lab long B</a></p><!-- /wp:paragraph -->' )
+		+ tall;
+}
+
 /** Copy the mu-plugin in, with its state empty, and make the two published lab pages. */
 export async function labSetUp( requestUtils: RequestUtils ): Promise< LabPages > {
 	testsCli( `mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-ab-testing/tests/e2e/fixtures/ab-lab.php ${ LAB_PATH }` );
 	const classic = await requestUtils.createPage( { title: 'Lab classic', content: '', status: 'publish' } );
 	const landing = await requestUtils.createPage( { title: 'Lab landing', content: '', status: 'publish' } );
+	const long = await requestUtils.createPage( { title: 'Lab long', content: '', status: 'publish' } );
 	return {
+		long: { id: long.id, link: long.link },
 		classic: { id: classic.id, link: classic.link },
 		landing: { id: landing.id, link: landing.link },
 	};
 }
 
 /** Give a lab page the marked content for a test made by seedTest(). */
-export async function labMarkPage( requestUtils: RequestUtils, page: 'classic' | 'landing', pageId: number, testId: number ): Promise< void > {
+export async function labMarkPage( requestUtils: RequestUtils, page: 'classic' | 'landing' | 'long', pageId: number, testId: number ): Promise< void > {
 	await requestUtils.rest( {
 		method: 'POST',
 		path: `/wp/v2/pages/${ pageId }`,
-		data: { content: page === 'classic' ? classicContent( testId ) : landingContent( testId ) },
+		data: { content: page === 'classic' ? classicContent( testId ) : page === 'long' ? longContent( testId ) : landingContent( testId ) },
 	} );
 }
 

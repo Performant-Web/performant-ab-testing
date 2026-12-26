@@ -75,7 +75,7 @@ final class Head {
 			'u' => self::count_address(),
 			'i' => $running,
 			'g' => (string) $row['goal'],
-			't' => 'link' === $row['goal'] ? (string) $row['goal_target'] : '',
+			't' => in_array( $row['goal'], array( 'link', 'scroll', 'time' ), true ) ? (string) $row['goal_target'] : '',
 			'n' => current_user_can( 'edit_post', $post_id ) ? 1 : 0,
 			's' => (int) $row['split'],
 		);
