@@ -112,7 +112,7 @@ class CliTest extends WP_UnitTestCase {
 		Transitions::reach( $three, 'b_better' );
 
 		$item = Cli::item( $two );
-		$this->assertSame( array( 'late', 'missing', 'stale', 'started', 'ended', 'result_text' ), array_slice( array_keys( $item ), 11 ) );
+		$this->assertSame( array( 'split', 'late', 'missing', 'stale', 'started', 'ended', 'result_text' ), array_slice( array_keys( $item ), 11 ) );
 		$this->assertSame( '', $item['result_text'] );
 		$this->assertSame( '', $item['ended'] );
 		$this->assertMatchesRegularExpression( '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $item['started'] );
@@ -228,5 +228,11 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( 'A check is already running. Try again in a minute.', $busy->get_error_message() );
 		$this->assertTrue( Cli::run_check() );
 		$this->assertArrayHasKey( 'last_check', get_option( 'perfab_state' ) );
+	}
+
+	public function test_get_has_the_share_and_list_does_not(): void {
+		$id = $this->make();
+		$this->assertSame( 50, Cli::item( $id )['split'] );
+		$this->assertArrayNotHasKey( 'split', Cli::rows( '' )[0] );
 	}
 }

@@ -331,6 +331,7 @@ final class Cli {
 		$finished = in_array( $test['status'], array( 'complete', 'stopped', 'expired' ), true );
 		$text     = $finished ? Verdict::text( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] ) : '';
 		return self::row( $test, $counts ) + array(
+			'split'       => (int) $test['split'],
 			'late'        => $counts['late'],
 			'missing'     => $counts['missing'],
 			'stale'       => $counts['stale'],

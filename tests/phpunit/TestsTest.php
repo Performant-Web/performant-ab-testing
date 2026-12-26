@@ -9,6 +9,7 @@ namespace Performant\AbTesting\Tests;
 
 use Performant\AbTesting\Lifecycle;
 use Performant\AbTesting\Tests;
+use Performant\AbTesting\Transitions;
 use WP_Error;
 use WP_UnitTestCase;
 
@@ -347,5 +348,38 @@ class TestsTest extends WP_UnitTestCase {
 		$this->insert( 43 );
 		$this->assertFalse( Tests::delete( 999999 ) );
 		$this->assertSame( $map, get_option( 'perfab_pages' ) );
+	}
+
+	public function test_the_share_is_saved_with_the_planned_sample_for_it(): void {
+		foreach ( array(
+			30 => 4331,
+			70 => 1717,
+			50 => 2501,
+		) as $split => $planned ) {
+			$test = Tests::get( Tests::create( $this->input( $this->page(), array( 'split' => (string) $split ) ) ) );
+			$this->assertSame( $split, $test['split'] );
+			$this->assertSame( $planned, $test['planned'] );
+		}
+	}
+
+	public function test_no_share_or_an_empty_one_is_50(): void {
+		$this->assertSame( 50, Tests::get( Tests::create( $this->input( $this->page() ) ) )['split'] );
+		$this->assertSame( 50, Tests::get( Tests::create( $this->input( $this->page(), array( 'split' => ' ' ) ) ) )['split'] );
+	}
+
+	public function test_a_share_outside_10_to_90_or_not_a_whole_number_saves_nothing(): void {
+		foreach ( array( '9', '91', '50.5', 'abc', '-20', '100' ) as $bad ) {
+			$error = Tests::create( $this->input( $this->page(), array( 'split' => $bad ) ) );
+			$this->assertWPError( $error, $bad );
+			$this->assertSame( 'Enter a share between 10 and 90.', $error->get_error_data()['fields']['split'] );
+		}
+		$this->assertSame( 0, Tests::count_by_status()['draft'] ?? 0 );
+	}
+
+	public function test_reset_keeps_the_share(): void {
+		$id = Tests::create( $this->input( $this->page(), array( 'split' => '30' ) ) );
+		Transitions::start( $id );
+		Transitions::reset( $id );
+		$this->assertSame( 30, Tests::get( $id )['split'] );
 	}
 }

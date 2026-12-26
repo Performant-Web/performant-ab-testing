@@ -505,4 +505,21 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 1, Counts::for_test( 7 )['stale'] );
 		$this->assertCount( 0, $seen );
 	}
+
+	public function test_the_share_defaults_to_50_and_is_refused_outside_10_to_90(): void {
+		$response = $this->send( 'POST', '/tests', $this->body() );
+		$this->assertSame( 50, $response->get_data()['split'] );
+		$bad = $this->send( 'POST', '/tests', $this->body( array( 'split' => '9' ) ) );
+		$this->assertSame( 400, $bad->get_status() );
+		$this->assertArrayHasKey( 'split', $bad->get_data()['data']['fields'] );
+	}
+
+	public function test_the_share_cannot_change_on_a_running_test(): void {
+		$id = $this->send( 'POST', '/tests', $this->body( array( 'split' => '30' ) ) )->get_data()['id'];
+		Tests::update_status( $id, 'draft', 'running' );
+		$response = $this->send( 'PUT', "/tests/{$id}", $this->body( array( 'split' => '70' ) ) );
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'perfab_not_draft', $response->get_data()['code'] );
+		$this->assertSame( 30, Tests::get( $id )['split'] );
+	}
 }

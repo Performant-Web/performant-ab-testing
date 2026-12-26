@@ -144,7 +144,7 @@
 	if ( ! form ) {
 		return;
 	}
-	var fields = [ 'name', 'page', 'goal', 'goal_target', 'rate', 'lift' ];
+	var fields = [ 'name', 'page', 'goal', 'goal_target', 'rate', 'lift', 'split' ];
 
 	function field( name ) {
 		return form.elements[ name ];

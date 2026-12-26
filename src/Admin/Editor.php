@@ -7,6 +7,7 @@
 
 namespace Performant\AbTesting\Admin;
 
+use Performant\AbTesting\Stats;
 use Performant\AbTesting\Tests;
 
 /**
@@ -65,6 +66,7 @@ final class Editor {
 			'goal_target' => $test ? (string) $test['goal_target'] : '',
 			'rate'        => $test ? self::rate( (int) $test['baseline'] ) : '',
 			'lift'        => $test ? (string) $test['lift'] : '',
+			'split'       => $test ? (string) $test['split'] : '50',
 		);
 		echo '<noscript><p>' . esc_html__( 'This screen needs JavaScript to save a test.', 'performant-ab-testing' ) . '</p></noscript>';
 		echo '<form id="perfab-form" method="post" action="" novalidate' . ( $test ? ' data-test="' . esc_attr( (string) $test['id'] ) . '"' : '' ) . '><table class="form-table" role="presentation"><tbody>';
@@ -73,6 +75,7 @@ final class Editor {
 		self::goal_rows( $values['goal'], $values['goal_target'] );
 		self::text_row( 'rate', __( 'Conversion rate now, in percent', 'performant-ab-testing' ), $values['rate'], __( 'Of 100 people who see this page now, how many do what you want?', 'performant-ab-testing' ), 'small-text' );
 		self::text_row( 'lift', __( 'Smallest lift worth finding, in percent', 'performant-ab-testing' ), $values['lift'], __( 'How much better must B be before you would switch? 20 means a fifth better.', 'performant-ab-testing' ), 'small-text' );
+		self::text_row( 'split', __( 'Share of page views that see B, in percent', 'performant-ab-testing' ), $values['split'], '', 'small-text' );
 		echo '</tbody></table><p class="submit"><button type="submit" class="button button-primary">' . esc_html__( 'Save draft', 'performant-ab-testing' ) . '</button></p></form>';
 	}
 
@@ -148,20 +151,36 @@ final class Editor {
 	}
 
 	/**
+	 * The planned sample: one number at an even share, one for each version otherwise.
+	 *
+	 * @param array<string,mixed> $test The draft.
+	 */
+	private static function planned_text( array $test ): string {
+		$planned = (int) $test['planned'];
+		$split   = (int) $test['split'];
+		if ( 50 === $split ) {
+			return sprintf(
+				/* translators: %s: the page views each version needs. */
+				_n( 'Each version needs %s page view', 'Each version needs %s page views', $planned, 'performant-ab-testing' ),
+				number_format_i18n( $planned )
+			);
+		}
+		return sprintf(
+			/* translators: 1: page views A needs, 2: page views B needs. */
+			__( 'A needs %1$s page views and B needs %2$s', 'performant-ab-testing' ),
+			number_format_i18n( $planned ),
+			number_format_i18n( Stats::planned_b( $planned, $split ) )
+		);
+	}
+
+	/**
 	 * What follows the form: the planned sample, the class names, how to mark, the previews.
 	 *
 	 * @param array<string,mixed> $test The draft.
 	 */
 	private static function instructions( array $test ): void {
-		$id      = (int) $test['id'];
-		$planned = (int) $test['planned'];
-		echo '<h2>' . esc_html(
-			sprintf(
-				/* translators: %s: the page views each version needs. */
-				_n( 'Each version needs %s page view', 'Each version needs %s page views', $planned, 'performant-ab-testing' ),
-				number_format_i18n( $planned )
-			)
-		) . '</h2>';
+		$id = (int) $test['id'];
+		echo '<h2>' . esc_html( self::planned_text( $test ) ) . '</h2>';
 		$names = array(
 			array( __( 'Original element', 'performant-ab-testing' ), "perfab-{$id}-a" ),
 			array( __( 'New version', 'performant-ab-testing' ), "perfab-{$id}-b" ),
