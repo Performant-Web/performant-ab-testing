@@ -45,4 +45,38 @@ test.describe( 'Nothing is kept in the browser', () => {
 		expect( setCookies ).toEqual( [] );
 		await context.close();
 	} );
+
+	// F10 criterion 9: scrolling and waiting leave nothing in the browser and cost at most 2 requests a page view.
+	test( '200 scrolled page views add nothing and make at most 2 requests each', async ( { browser, requestUtils } ) => {
+		test.setTimeout( 600_000 );
+		const { id } = await seedTest( requestUtils, { post_id: pages.long.id, status: 'running', goal: 'scroll', goal_target: '50' } );
+		await labMarkPage( requestUtils, 'long', pages.long.id, id );
+		const context = await labContext( browser );
+		const page = await context.newPage();
+		await fixedDraws( page, STANDARD_DRAWS );
+		let requests = 0;
+		page.on( 'request', ( r ) => {
+			if ( r.url().includes( 'performant-ab/v1/count' ) ) {
+				requests++;
+			}
+		} );
+		for ( let i = 0; i < 200; i++ ) {
+			const before = requests;
+			await page.goto( pages.long.link );
+			await page.evaluate( () => window.scrollTo( 0, 1000 ) );
+			await page.evaluate( () => new Promise( ( r ) => requestAnimationFrame( () => requestAnimationFrame( r ) ) ) );
+			await page.evaluate( () => window.scrollTo( 0, 2200 ) );
+			await settled( page );
+			expect( requests - before ).toBeLessThanOrEqual( 2 );
+		}
+		const kept = await page.evaluate( async () => ( {
+			cookie: document.cookie,
+			local: localStorage.length,
+			session: Object.keys( sessionStorage ).filter( ( k ) => k !== 'wpEmojiSettingsSupports' ),
+			databases: ( await indexedDB.databases() ).length,
+			caches: ( await caches.keys() ).length,
+		} ) );
+		expect( kept ).toEqual( { cookie: '', local: 0, session: [], databases: 0, caches: 0 } );
+		await context.close();
+	} );
 } );

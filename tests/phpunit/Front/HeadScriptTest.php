@@ -147,6 +147,21 @@ class HeadScriptTest extends WP_UnitTestCase {
 		$this->assertSame( $chrome, $this->head() );
 	}
 
+	public function test_scroll_goal_settings_hold_the_target() {
+		global $wpdb;
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			Lifecycle::tests_table(),
+			array(
+				'goal'        => 'scroll',
+				'goal_target' => '50',
+			),
+			array( 'id' => $this->test )
+		);
+		$out = $this->head();
+		$this->assertStringContainsString( '"g":"scroll","t":"50"', $out );
+		$this->assertLessThanOrEqual( 3000, strlen( $out ) );
+	}
+
 	public function test_style_and_script_are_at_most_3000_bytes() {
 		$this->assertLessThanOrEqual( 3000, strlen( $this->head() ) );
 	}
