@@ -280,7 +280,7 @@ class LifecycleMultisiteTest extends WP_UnitTestCase {
 				$id,
 				function () {
 					$this->assertTrue( $this->has_both_tables() );
-					$this->assertSame( 1, (int) get_option( 'perfab_db_version' ) );
+					$this->assertSame( Lifecycle::DB_VERSION, (int) get_option( 'perfab_db_version' ) );
 					$this->assertFalse( Jobs::is_scheduled( Lifecycle::CHECK_HOOK ) );
 				}
 			);

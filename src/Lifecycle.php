@@ -15,7 +15,7 @@ final class Lifecycle {
 	/**
 	 * The schema version this code expects, stored in the option perfab_db_version.
 	 */
-	public const DB_VERSION = 1;
+	public const DB_VERSION = 2;
 
 	/**
 	 * Sites handled per query when walking a network, so the work is bounded (Must never 10).
@@ -82,7 +82,7 @@ final class Lifecycle {
 	/**
 	 * Create and verify the two tables, run the migrations, make sure the map option exists.
 	 *
-	 * @return bool Whether both tables exist afterwards.
+	 * @return bool Whether both tables, and every column dbDelta adds to an older table, exist afterwards.
 	 */
 	public static function install(): bool {
 		global $wpdb;
@@ -92,14 +92,10 @@ final class Lifecycle {
 			dbDelta( $sql );
 		}
 
-		foreach ( array( self::tests_table(), self::counts_table() ) as $table ) {
-			if ( ! self::table_exists( $table ) ) {
-				$error = '' !== (string) $wpdb->last_error
-					? (string) $wpdb->last_error
-					: sprintf( 'Table %s is missing.', $table );
-				self::set_table_error( $error );
-				return false;
-			}
+		$missing = self::missing_part();
+		if ( '' !== $missing ) {
+			self::set_table_error( '' !== (string) $wpdb->last_error ? (string) $wpdb->last_error : $missing );
+			return false;
 		}
 
 		self::set_table_error( '' );
@@ -203,8 +199,9 @@ final class Lifecycle {
 	}
 
 	/**
-	 * Run each migration step above the stored version, storing the version after each. v0.1 has no step
-	 * beyond creating the tables: a later version adds a method named migrate_to_<version>.
+	 * Run each migration step above the stored version, storing the version after each. No version so far
+	 * has a step beyond dbDelta (v0.2's split column is added by it): a later version that needs one adds a
+	 * method named migrate_to_<version>.
 	 *
 	 * @param int $from The stored version, 0 when none.
 	 */
@@ -275,6 +272,22 @@ final class Lifecycle {
 	}
 
 	/**
+	 * What install() did not manage to create, as the message to show, or '' when nothing is missing.
+	 * A half-upgraded tests table fails like a missing one, so ensure() tries again (SPEC §14).
+	 */
+	private static function missing_part(): string {
+		global $wpdb;
+		foreach ( array( self::tests_table(), self::counts_table() ) as $table ) {
+			if ( ! self::table_exists( $table ) ) {
+				return sprintf( 'Table %s is missing.', $table );
+			}
+		}
+		$tests = self::tests_table();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Our own table name; install path only.
+		return null === $wpdb->get_var( "SHOW COLUMNS FROM `{$tests}` LIKE 'split'" ) ? 'Column split is missing.' : '';
+	}
+
+	/**
 	 * Whether a table exists.
 	 *
 	 * @param string $table Full table name.
@@ -306,6 +319,7 @@ final class Lifecycle {
   baseline smallint(5) unsigned NOT NULL DEFAULT 0,
   lift smallint(5) unsigned NOT NULL DEFAULT 0,
   planned int(10) unsigned NOT NULL DEFAULT 0,
+  split tinyint(3) unsigned NOT NULL DEFAULT 50,
   status varchar(8) NOT NULL DEFAULT '',
   shown char(1) NOT NULL DEFAULT 'a',
   result varchar(16) NOT NULL DEFAULT '',

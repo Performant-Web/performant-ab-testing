@@ -502,7 +502,7 @@ Both send `{"t":57,"e":"conv","v":"b"}` once, as F4 does, and then stop watching
 
 No transient, no user meta, no post meta, no file. The block's markup is post content: it is the owner's, and uninstall leaves it.
 
-Table `{prefix}perfab_tests`: `id` INT UNSIGNED AUTO_INCREMENT primary key; `name` VARCHAR(100); `post_id` BIGINT UNSIGNED, indexed; `goal` VARCHAR(8) (`click`, `link`, `form`); `goal_target` VARCHAR(200); `baseline` SMALLINT UNSIGNED (tenths of a percent, 1 to 900); `lift` SMALLINT UNSIGNED (1 to 500); `planned` INT UNSIGNED; `status` VARCHAR(8), indexed (the list's filter; the check's read); `shown` CHAR(1) (`a`, `b`); `result` VARCHAR(16) (empty, or a slug of F6); `started`, `ended` DATETIME null, UTC; `created`, `modified` DATETIME, UTC. The list sorts by `id`.
+Table `{prefix}perfab_tests`: `id` INT UNSIGNED AUTO_INCREMENT primary key; `name` VARCHAR(100); `post_id` BIGINT UNSIGNED, indexed; `goal` VARCHAR(8) (`click`, `link`, `form`); `goal_target` VARCHAR(200); `baseline` SMALLINT UNSIGNED (tenths of a percent, 1 to 900); `lift` SMALLINT UNSIGNED (1 to 500); `planned` INT UNSIGNED; `split` TINYINT UNSIGNED, default 50 (v0.2, F9: B's share in percent; schema version 2); `status` VARCHAR(8), indexed (the list's filter; the check's read); `shown` CHAR(1) (`a`, `b`); `result` VARCHAR(16) (empty, or a slug of F6); `started`, `ended` DATETIME null, UTC; `created`, `modified` DATETIME, UTC. The list sorts by `id`.
 
 Table `{prefix}perfab_counts`: `test_id` INT UNSIGNED; `metric` VARCHAR(8) (`view_a`, `view_b`, `conv_a`, `conv_b`, `late`, `missing`, `stale`); `n` INT UNSIGNED; primary key (`test_id`, `metric`), which serves the one write and every read.
 
