@@ -12,6 +12,9 @@ export const LAB_USER_AGENT =
 /** 200 draws, 100 below 0.5 and 100 at or above, interleaved. */
 export const STANDARD_DRAWS: number[] = Array.from( { length: 200 }, ( _, i ) => ( i % 2 === 0 ? 0.2 : 0.7 ) );
 
+/** 200 draws for a share of 30: 140 below 0.7 (A) and 60 at or above (B; the boundary is B), 7 A then 3 B, repeated. */
+export const SHARE_30_DRAWS: number[] = Array.from( { length: 200 }, ( _, i ) => ( i % 10 < 7 ? 0.2 : 0.7 ) );
+
 /** Replace Math.random, before the page's own scripts run, by the next number of the list (then again). */
 export async function fixedDraws( page: Page, list: number[] = STANDARD_DRAWS ): Promise< void > {
 	await page.addInitScript( ( draws ) => {
@@ -104,7 +107,7 @@ export type SeededTest = { id: number; status: string; classes: string[] };
 
 export async function seedTest(
 	requestUtils: RequestUtils,
-	data: { post_id: number; status?: string; name?: string; goal?: string; goal_target?: string }
+	data: { post_id: number; status?: string; name?: string; goal?: string; goal_target?: string; split?: number }
 ): Promise< SeededTest > {
 	return requestUtils.rest< SeededTest >( { method: 'POST', path: '/abtestlab/v1/seed-test', data } );
 }
