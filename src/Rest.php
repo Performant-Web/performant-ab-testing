@@ -262,7 +262,7 @@ final class Rest {
 			return new WP_Error( 'perfab_db_error', __( 'The counts could not be read.', 'performant-ab-testing' ), array( 'status' => 500 ) );
 		}
 		$finished = in_array( $test['status'], array( 'complete', 'stopped', 'expired' ), true );
-		$text     = $finished ? Verdict::text( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] ) : null;
+		$text     = $finished ? Verdict::text( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'], (int) $test['split'] ) : null;
 		return new WP_REST_Response( self::present( $test ) + array( 'counts' => $counts ) + array( 'result_text' => $text ), 200 );
 	}
 

@@ -329,7 +329,7 @@ final class Cli {
 			return self::read_error( 'The counts could not be read.' );
 		}
 		$finished = in_array( $test['status'], array( 'complete', 'stopped', 'expired' ), true );
-		$text     = $finished ? Verdict::text( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] ) : '';
+		$text     = $finished ? Verdict::text( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'], (int) $test['split'] ) : '';
 		return self::row( $test, $counts ) + array(
 			'split'       => (int) $test['split'],
 			'late'        => $counts['late'],

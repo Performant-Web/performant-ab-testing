@@ -9,6 +9,7 @@ namespace Performant\AbTesting\Tests;
 
 use Performant\AbTesting\Counts;
 use Performant\AbTesting\Lifecycle;
+use Performant\AbTesting\Stats;
 use Performant\AbTesting\Tests;
 use WP_REST_Request;
 use WP_UnitTestCase;
@@ -440,6 +441,20 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'A: 1,240 views, B: 1,198, of ' . number_format_i18n( $data['planned'] ) . ' each', $data['result_text'] );
 		$this->assertStringNotContainsString( '%', wp_json_encode( $data['counts'] ) );
 		$this->assertSame( 404, $this->send( 'GET', '/tests/999999' )->get_status() );
+	}
+
+	public function test_a_stopped_share_of_30_names_both_planned_samples(): void {
+		$id = $this->draft( array( 'split' => '30' ) );
+		$this->send( 'POST', "/tests/{$id}/start" );
+		$this->seed_counts( $id );
+		$this->send( 'POST', "/tests/{$id}/end" );
+		$text = $this->send( 'GET', "/tests/{$id}" )->get_data()['result_text'];
+		$test = Tests::get( $id );
+		$this->assertStringContainsString( 'of ' . number_format_i18n( $test['planned'] ) . ' for A and ' . number_format_i18n( Stats::planned_b( $test['planned'], 30 ) ) . ' for B', $text );
+		$this->assertStringNotContainsString( '%', $text );
+		foreach ( array( 'winner', 'better', 'leading' ) as $word ) {
+			$this->assertStringNotContainsStringIgnoringCase( $word, $text );
+		}
 	}
 
 	public function test_show_reset_and_delete_answer_and_refuse_as_specified(): void {

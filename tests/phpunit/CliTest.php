@@ -9,6 +9,7 @@ namespace Performant\AbTesting\Tests;
 
 use Performant\AbTesting\Cli;
 use Performant\AbTesting\Lifecycle;
+use Performant\AbTesting\Stats;
 use Performant\AbTesting\Tests;
 use Performant\AbTesting\Transitions;
 use Performant\AbTesting\Verdict;
@@ -228,6 +229,23 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( 'A check is already running. Try again in a minute.', $busy->get_error_message() );
 		$this->assertTrue( Cli::run_check() );
 		$this->assertArrayHasKey( 'last_check', get_option( 'perfab_state' ) );
+	}
+
+	public function test_a_stopped_share_of_30_names_both_planned_samples(): void {
+		$id = $this->make();
+		global $wpdb;
+		$wpdb->update( Lifecycle::tests_table(), array( 'split' => 30 ), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB
+		Cli::act( 'start', $id );
+		$this->set_count( $id, 'view_a', 1240 );
+		$this->set_count( $id, 'view_b', 480 );
+		Cli::act( 'end', $id );
+		$test = Tests::get( $id );
+		$text = Cli::item( $id )['result_text'];
+		$this->assertStringContainsString( 'of ' . number_format_i18n( $test['planned'] ) . ' for A and ' . number_format_i18n( Stats::planned_b( $test['planned'], 30 ) ) . ' for B', $text );
+		$this->assertStringNotContainsString( '%', $text );
+		foreach ( array( 'winner', 'better', 'leading' ) as $word ) {
+			$this->assertStringNotContainsStringIgnoringCase( $word, $text );
+		}
 	}
 
 	public function test_get_has_the_share_and_list_does_not(): void {

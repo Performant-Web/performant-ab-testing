@@ -59,6 +59,15 @@ class VerdictTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '%', $text );
 	}
 
+	public function test_early_with_a_share_of_30_names_each_versions_planned_sample(): void {
+		$text = Verdict::text( 'early', 'stopped', 4331, 25, 1240, 124, 480, 48, 30 );
+
+		$this->assertStringStartsWith( 'Ended before the planned sample (A: 1,240 views, B: 480, of 4,331 for A and 1,857 for B).', $text );
+		$this->assertStringNotContainsString( '%', $text );
+		$this->assertStringStartsWith( 'Ran out of time before the planned sample', Verdict::text( 'early', 'expired', 4331, 25, 1240, 124, 480, 48, 30 ) );
+		$this->assertStringContainsString( 'of 4,331 for A and 1,857 for B', Verdict::first_sentence( 'early', 'stopped', 4331, 25, 1240, 124, 480, 48, 30 ) );
+	}
+
 	public function test_early_for_an_expired_test_starts_with_ran_out_of_time(): void {
 		$text = $this->text_for( 'early', 1240, 124, 1198, 120, 'expired' );
 

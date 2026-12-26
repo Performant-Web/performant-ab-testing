@@ -187,7 +187,7 @@ final class Report {
 	 * @param array<string,int>   $counts Its counts.
 	 */
 	private static function result( array $test, array $counts ): void {
-		$text = Verdict::text( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'] );
+		$text = Verdict::text( (string) $test['result'], (string) $test['status'], (int) $test['planned'], (int) $test['lift'], $counts['view_a'], $counts['conv_a'], $counts['view_b'], $counts['conv_b'], (int) $test['split'] );
 		if ( '' !== $text ) {
 			echo '<p class="perfab-result">' . esc_html( $text ) . '</p>';
 		}

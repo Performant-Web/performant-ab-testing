@@ -123,6 +123,56 @@ class JobsTest extends WP_UnitTestCase {
 		$wpdb->query( $wpdb->prepare( 'UPDATE `' . Lifecycle::counts_table() . "` SET n = %d WHERE test_id = %d AND metric = 'view_b'", $b, $id ) );
 	}
 
+	private function set_split( int $id, int $split ): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB
+		$wpdb->update( Lifecycle::tests_table(), array( 'split' => $split ), array( 'id' => $id ) );
+	}
+
+	public function test_a_share_of_30_needs_b_planned_sample() {
+		$id = $this->running( 4331, 4331, 1856 );
+		$this->set_split( $id, 30 );
+		Jobs::check();
+		$this->assertSame( 'running', Tests::get( $id )['status'] );
+
+		$this->set_counts_to( $id, 4331, 1857 );
+		Jobs::check();
+		$test = Tests::get( $id );
+		$this->assertSame( 'complete', $test['status'] );
+		$this->assertSame( Stats::result( 'complete', 4331, 0, 1857, 0, 30 ), $test['result'] );
+	}
+
+	public function test_a_share_of_30_with_a_50_50_split_of_views_completes_as_srm() {
+		$id = $this->running( 2800, 2800, 1500 );
+		$this->set_split( $id, 30 );
+		$this->set_counts_to( $id, 2800, 1500 );
+		Jobs::check();
+		$test = Tests::get( $id );
+		$this->assertSame( 'complete', $test['status'] );
+		$this->assertSame( 'srm', $test['result'] );
+	}
+
+	public function test_shares_30_50_and_70_cost_the_same_queries() {
+		$count = function ( array $splits ): int {
+			global $wpdb;
+			$wpdb->query( 'DELETE FROM `' . Lifecycle::tests_table() . '`' ); // phpcs:ignore WordPress.DB
+			foreach ( $splits as $split ) {
+				$this->set_split( $this->running( 8146, 1, 1 ), $split );
+			}
+			$queries = 0;
+			$filter  = static function ( $sql ) use ( &$queries ) {
+				++$queries;
+				return $sql;
+			};
+			add_filter( 'query', $filter );
+			Jobs::check();
+			remove_filter( 'query', $filter );
+			return $queries;
+		};
+		$count( array( 50 ) ); // Warms the options and the schedule, which the first check reads once.
+		$this->assertSame( $count( array( 50, 50, 50 ) ), $count( array( 30, 50, 70 ) ) );
+	}
+
 	public function test_planned_of_100_with_99_keeps_running() {
 		$id = $this->running( 100, 100, 99 );
 		Jobs::check();
