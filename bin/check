@@ -4,7 +4,7 @@
 #
 #   bin/check [--fast]   files changed against origin/main (committed or not):
 #                        PHPCS and PHPStan on them, ESLint on changed JS,
-#                        PHPUnit for the changed classes (the whole suite when
+#                        the JS unit tests (tests/js), PHPUnit for the changed classes (the whole suite when
 #                        unclear), one Playwright spec if admin UI files changed
 #   bin/check --gate     what CI requires of a pull request before the plugin's
 #                        first release (factory DECISIONS row 111): everything
@@ -204,6 +204,24 @@ check_eslint() {
 		first="$(awk '/^[^ ]/ { file = $0 } /^ +[0-9]+:[0-9]+ +error / { sub(/^ +/, ""); gsub(/  +/, " "); print file ":" $0; exit }' "$LOGS/eslint.log")"
 		first="${first:0:110}"
 		report FAIL ESLint "$what, $errors error(s), $warnings warning(s); first: ${first:-$(tail -n1 "$LOGS/eslint.log")}" "$SECS"
+	fi
+}
+
+# The JS unit tests (tests/js, Node's own test runner, `npm run test:js`). A
+# missing test file fails: a deleted suite must not turn the gate green.
+check_js_unit() {
+	local -a files=(tests/js/*.test.js)
+	if [ ! -e "${files[0]}" ]; then
+		report FAIL "JS unit" "no tests/js/*.test.js file: the matcher tests can't run" 0
+		return 0
+	fi
+	step js-unit js-unit.log 'node --test tests/js/*.test.js'
+	if [ "$STATUS" = 0 ]; then
+		report PASS "JS unit" "$(grep -m1 '^# pass ' "$LOGS/js-unit.log" | sed 's/^# //') in ${#files[@]} file(s)" "$SECS"
+	else
+		local first
+		first="$(grep -m1 '^ *not ok ' "$LOGS/js-unit.log" | sed 's/^ *not ok [0-9]* - //')"
+		report FAIL "JS unit" "first failing test: ${first:-$(tail -n1 "$LOGS/js-unit.log")}" "$SECS"
 	fi
 }
 
@@ -456,6 +474,7 @@ main() {
 		check_phpcs
 		check_phpstan
 		check_eslint assets/js/
+		check_js_unit
 		check_built_script
 		check_phpunit "PHPUnit" phpunit.log ""
 		check_phpunit "PHPUnit multisite" phpunit-multisite.log "WP_MULTISITE=1"
@@ -480,6 +499,7 @@ main() {
 		if [ ${#analysable[@]} -gt 0 ]; then check_phpstan "${analysable[@]}"; else skip PHPStan "no changed files in its paths"; fi
 		mapfile -t js < <(printf '%s\n' "${changed[@]}" | grep -E '^assets/js/.*\.js$' || true)
 		if [ ${#js[@]} -gt 0 ]; then check_eslint "${js[@]}"; else skip ESLint "no changed JS files"; fi
+		check_js_unit
 
 		if [ ${#php[@]} -eq 0 ]; then
 			skip PHPUnit "no changed PHP files"
