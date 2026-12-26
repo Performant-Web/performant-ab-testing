@@ -16,14 +16,17 @@ Performant AB Testing compares two versions (A, the original, and B) of one part
 How it works:
 
 * You mark version A and version B with a block, or with CSS classes in any editor or builder.
-* The version is picked at random, 50/50, in the browser before the first paint, so there is no flicker and the page does not move.
-* Only totals are counted: how many views each version had, and how many of them used the goal you chose (a click on a link or button, a click on a link to a chosen address, or a form being sent).
+* The version is picked at random in the browser before the first paint, so there is no flicker and the page does not move. By default half the page views see B; you can choose any share from 10 to 90 percent, and the planned sample follows it.
+* Only totals are counted: how many views each version had, and how many of them used the goal you chose (a click on a link or button, a click on a link to a chosen address, a form being sent, scrolling to a depth of the page, or a number of seconds with the page in view).
 * The planned sample is worked out before the test starts. The test stops by itself when it is reached, and only then is a result shown.
 
 Two limits, because nothing is stored in the browser:
 
 * A visitor who views the page twice is given a version afresh each time, so they may see both.
 * Only what happens on the tested page can be counted.
+
+Two limits of the scroll and time goals:
+
 * The scroll depth goal does not see content that scrolls inside a box rather than the window.
 * The time on the page goal counts a tab that stays open and visible, whether or not anyone is looking at it.
 
@@ -44,6 +47,10 @@ No cookie is set, and nothing is stored in or read from the visitor's browser. N
 = Why is there no winner yet? =
 
 A test shows a result only when it reaches the sample it was planned for. Before that, a winner or a rate would be misleading, so none is shown. The screen shows progress towards the planned sample.
+
+= Can B get fewer page views than A? =
+
+Yes. Set "Share of page views that see B, in percent" when you create the test, from 10 to 90 percent. A smaller share for B needs more page views in all before a result is shown; the editor says how many each version needs. The share can't be changed once the test has started.
 
 = What happens when I deactivate or delete the plugin? =
 
@@ -114,3 +121,5 @@ Exit codes: 0 when the command did what it was asked. 1 when the plugin refused 
 
 = 0.1.0 =
 * First release.
+* Choose the share of page views that see B (10 to 90 percent).
+* Scroll depth and time on the page as goals.
