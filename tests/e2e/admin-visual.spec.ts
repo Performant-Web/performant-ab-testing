@@ -59,6 +59,8 @@ async function visit( page: Page, path: string, direction: 'ltr' | 'rtl' ): Prom
 }
 
 async function shoot( page: Page, name: string ): Promise< void > {
+	// Tall enough for the whole screen: a page just under the viewport's height was cut off at its foot.
+	await page.setViewportSize( { width: page.viewportSize()?.width ?? 1280, height: 1600 } );
 	await steady( page );
 	// Masked: the diagnostics (versions, the log's times) and the page address (the site's host) differ by site.
 	await expect( page.locator( '.wrap.perfab' ) ).toHaveScreenshot( name, {
