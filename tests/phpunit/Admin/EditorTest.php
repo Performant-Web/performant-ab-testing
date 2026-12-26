@@ -112,4 +112,40 @@ class EditorTest extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( 'dir=', $tag, "Input $id should not set a direction." );
 		}
 	}
+
+	private function edit_output( array $over ): string {
+		$post_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$id      = Tests::create(
+			array_merge(
+				array(
+					'name'        => 'Pricing',
+					'page'        => get_permalink( $post_id ),
+					'goal'        => 'click',
+					'goal_target' => '',
+					'rate'        => '10',
+					'lift'        => '25',
+				),
+				$over
+			)
+		);
+		ob_start();
+		Editor::edit_view( $id );
+		return (string) ob_get_clean();
+	}
+
+	public function test_the_form_has_the_share_field_and_the_planned_sample_reads_by_share(): void {
+		$out = $this->edit_output( array( 'split' => '30' ) );
+		$this->assertStringContainsString( 'Share of page views that see B, in percent', $out );
+		$this->assertMatchesRegularExpression( '/name="split"[^>]*value="30"/', $out );
+		$this->assertStringContainsString( 'A needs 4,331 page views and B needs 1,857', $out );
+		$even = $this->edit_output( array() );
+		$this->assertMatchesRegularExpression( '/name="split"[^>]*value="50"/', $even );
+		$this->assertStringContainsString( 'Each version needs 2,501 page views', $even );
+	}
+
+	public function test_a_new_test_shows_50(): void {
+		ob_start();
+		Editor::new_view();
+		$this->assertMatchesRegularExpression( '/name="split"[^>]*value="50"/', (string) ob_get_clean() );
+	}
 }

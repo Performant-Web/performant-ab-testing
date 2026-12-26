@@ -208,4 +208,12 @@ class ReportTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( $needle, html_entity_decode( $out, ENT_QUOTES ) );
 		}
 	}
+
+	public function test_the_settings_show_the_share_without_a_percent_sign(): void {
+		$id  = $this->make( 'draft', 0, array(), array(), array( 'split' => '30' ) );
+		$out = $this->output( $id );
+		$this->assertMatchesRegularExpression( '/Share of page views that see B, in percent<\/th><td>30<\/td>/', $out );
+		$this->assertStringContainsString( 'A needs 4,331 page views and B needs 1,857', $out );
+		$this->assert_no_rate( $out );
+	}
 }

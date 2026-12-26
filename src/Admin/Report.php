@@ -98,16 +98,25 @@ final class Report {
 			: esc_html__( 'Page not found', 'performant-ab-testing' );
 
 		$planned = (int) $test['planned'];
-		$sample  = sprintf(
-			/* translators: %s: the page views each version needs. */
-			_n( 'Each version needs %s page view', 'Each version needs %s page views', $planned, 'performant-ab-testing' ),
-			number_format_i18n( $planned )
-		);
+		$split   = (int) ( $test['split'] ?? 50 );
+		$sample  = 50 === $split
+			? sprintf(
+				/* translators: %s: the page views each version needs. */
+				_n( 'Each version needs %s page view', 'Each version needs %s page views', $planned, 'performant-ab-testing' ),
+				number_format_i18n( $planned )
+			)
+			: sprintf(
+				/* translators: 1: page views A needs, 2: page views B needs. */
+				__( 'A needs %1$s page views and B needs %2$s', 'performant-ab-testing' ),
+				number_format_i18n( $planned ),
+				number_format_i18n( Stats::planned_b( $planned, $split ) )
+			);
 		$rows = array(
 			array( __( 'Page', 'performant-ab-testing' ), $page ),
 			array( __( 'Goal', 'performant-ab-testing' ), $goal ),
 			array( __( 'Conversion rate now, in percent', 'performant-ab-testing' ), esc_html( self::tenths( (int) $test['baseline'] ) ) ),
 			array( __( 'Smallest lift worth finding, in percent', 'performant-ab-testing' ), esc_html( number_format_i18n( (int) $test['lift'] ) ) ),
+			array( __( 'Share of page views that see B, in percent', 'performant-ab-testing' ), esc_html( (string) $split ) ),
 			array( __( 'Planned sample', 'performant-ab-testing' ), esc_html( $sample ) ),
 		);
 		echo '<table class="form-table" role="presentation"><tbody>';

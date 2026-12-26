@@ -169,7 +169,7 @@ final class Rest {
 	 */
 	private static function fields(): array {
 		$args = array();
-		foreach ( array( 'name', 'page', 'goal', 'goal_target', 'rate', 'lift' ) as $field ) {
+		foreach ( array( 'name', 'page', 'goal', 'goal_target', 'rate', 'lift', 'split' ) as $field ) {
 			$args[ $field ] = array(
 				'type'     => 'string',
 				'required' => false,
@@ -390,7 +390,7 @@ final class Rest {
 	 */
 	private static function input( WP_REST_Request $request ): array {
 		$input = array();
-		foreach ( array( 'name', 'page', 'goal', 'goal_target', 'rate', 'lift' ) as $field ) {
+		foreach ( array( 'name', 'page', 'goal', 'goal_target', 'rate', 'lift', 'split' ) as $field ) {
 			$input[ $field ] = (string) $request->get_param( $field );
 		}
 		return $input;
@@ -417,6 +417,7 @@ final class Rest {
 			'baseline'    => (int) $test['baseline'],
 			'lift'        => (int) $test['lift'],
 			'planned'     => (int) $test['planned'],
+			'split'       => (int) ( $test['split'] ?? 50 ),
 			'status'      => (string) $test['status'],
 			'shown'       => (string) $test['shown'],
 			'result'      => (string) $test['result'],

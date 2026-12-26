@@ -52,7 +52,7 @@ final class Tests {
 	/**
 	 * Check the owner's input against F1. Every failing field is reported at once.
 	 *
-	 * @param array<string,mixed> $input Keys name, page, goal, goal_target, rate, lift.
+	 * @param array<string,mixed> $input Keys name, page, goal, goal_target, rate, lift, split.
 	 * @return array<string,mixed>|WP_Error The row fields, or the error with a 'fields' map.
 	 */
 	public static function validate( array $input ): array|WP_Error {
@@ -112,9 +112,17 @@ final class Tests {
 		$row['baseline'] = (int) $baseline;
 		$row['lift']     = $lift;
 
+		$split_text = trim( (string) ( $input['split'] ?? '' ) );
+		$split      = '' === $split_text ? 50 : ( preg_match( '/^\d{1,2}$/', $split_text ) ? (int) $split_text : 0 );
+		if ( $split < 10 || $split > 90 ) {
+			$errors['split'] = __( 'Enter a share between 10 and 90.', 'performant-ab-testing' );
+			$split           = 50;
+		}
+		$row['split'] = $split;
+
 		$planned = 0;
 		if ( null !== $baseline && ! isset( $errors['lift'] ) ) {
-			$planned = Stats::planned( $baseline, $lift );
+			$planned = Stats::planned( $baseline, $lift, $split );
 			if ( null === $planned ) {
 				$errors['lift'] = __( 'That lift would take the rate to 100% or more. Lower the rate or the lift.', 'performant-ab-testing' );
 				$planned        = 0;
@@ -410,7 +418,7 @@ final class Tests {
 	 * @return array<string,mixed>
 	 */
 	private static function typed( array $row ): array {
-		foreach ( array( 'id', 'post_id', 'baseline', 'lift', 'planned' ) as $key ) {
+		foreach ( array( 'id', 'post_id', 'baseline', 'lift', 'planned', 'split' ) as $key ) {
 			$row[ $key ] = (int) $row[ $key ];
 		}
 		return $row;
