@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { testsCli } from './utils/debug-log';
+import { testsCli, wpCli } from './utils/debug-log';
 import { labSetUp, labTearDown, seedTest } from './utils/lab';
 import { OUR_SCREEN } from './utils/main-flow';
 
@@ -53,5 +53,39 @@ test.describe( "A test's page", () => {
 		await expect( page.getByRole( 'heading', { level: 1, name: 'A/B Tests' } ) ).toBeVisible();
 		expect( message ).toBe( 'Delete this test? If the page still has class-marked versions, both will show. Blocks fall back to version A.' );
 		await expect( page.getByText( 'Decide test' ) ).toHaveCount( 0 );
+	} );
+
+	// Must never 5 (SPEC §6.5), §12 v0.2: a share of 30 shows no rate and names no winner, running or ended early.
+	test( 'a share-30 test shows no % and no winner word, running or ended early', async ( { page, requestUtils } ) => {
+		const pages = await labSetUp( requestUtils );
+		const { id } = await seedTest( requestUtils, { post_id: pages.classic.id, status: 'running', name: 'Share 30 result test', split: 30 } );
+		testsCli(
+			`wp eval 'global $wpdb; foreach ( array( "view_a" => 1400, "conv_a" => 130, "view_b" => 600, "conv_b" => 150 ) as $m => $n ) { $wpdb->insert( \\Performant\\AbTesting\\Lifecycle::counts_table(), array( "test_id" => ${ id }, "metric" => $m, "n" => $n ) ); }'`
+		);
+		const words = /winner|better|leading/i;
+
+		const check = async ( state: string ) => {
+			await page.goto( `${ OUR_SCREEN as string }&action=view&test=${ id }` );
+			await expect( page.getByRole( 'heading', { level: 1, name: 'Share 30 result test' } ) ).toBeVisible();
+			const text = await page.locator( '.wrap.perfab' ).innerText();
+			expect( text, `the screen of the ${ state } test shows no %` ).not.toContain( '%' );
+			expect( text, `the screen of the ${ state } test names no winner` ).not.toMatch( words );
+
+			const read = JSON.stringify( await requestUtils.rest( { path: `/performant-ab/v1/tests/${ id }` } ) );
+			expect( read, `GET /tests/<id> of the ${ state } test` ).not.toMatch( words );
+			expect( read ).not.toContain( '%' );
+
+			const cli = wpCli( `performant-ab get ${ id }` );
+			expect( cli, `wp performant-ab get of the ${ state } test` ).not.toMatch( words );
+			expect( cli ).not.toContain( '%' );
+		};
+
+		try {
+			await check( 'running' );
+			await requestUtils.rest( { method: 'POST', path: `/performant-ab/v1/tests/${ id }/end` } );
+			await check( 'ended early' );
+		} finally {
+			testsCli( `wp eval 'global $wpdb; $wpdb->delete( \\Performant\\AbTesting\\Lifecycle::tests_table(), array( "id" => ${ id } ) ); $wpdb->delete( \\Performant\\AbTesting\\Lifecycle::counts_table(), array( "test_id" => ${ id } ) );'` );
+		}
 	} );
 } );

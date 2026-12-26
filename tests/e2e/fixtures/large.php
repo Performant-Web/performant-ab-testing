@@ -3,7 +3,7 @@
  * Test-only: the large product fixture (SPEC §12). tests/ never ships (.distignore).
  *
  * Run with `wp eval-file tests/e2e/fixtures/large.php` to build it, or with the argument `clean` to remove
- * it: 100 published pages and 100 running tests, one per page, with counts in the millions and every test
+ * it: 100 published pages and 100 running tests (shares cycling 30, 50, 70), one per page, with counts in the millions and every test
  * below its planned sample. Tests are written through Tests::create() so the map is real; status, start and
  * counts go straight to the tables, as the lab's seed-test does.
  *
@@ -68,6 +68,8 @@ function perfab_large_build(): void {
 			Lifecycle::tests_table(),
 			array(
 				'status'   => 'running',
+				// Shares cycle 30, 50, 70 by ascending id (the ids rise with $i).
+				'split'    => array( 30, 50, 70 )[ ( $i - 1 ) % 3 ],
 				'started'  => $started,
 				'modified' => $now,
 			),

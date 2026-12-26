@@ -295,6 +295,29 @@ class JobsTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 5, $others );
 	}
 
+	public function test_the_query_budget_holds_for_100_running_tests_of_mixed_shares() {
+		global $wpdb;
+		$shares = array( 30, 50, 70 );
+		for ( $i = 0; $i < 100; $i++ ) {
+			$this->set_split( $this->running( 8146, 1, 1 ), $shares[ $i % 3 ] );
+		}
+		$reads  = 0;
+		$others = 0;
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$reads, &$others, $wpdb ) {
+				$is_read = ( str_contains( $sql, 'perfab_tests' ) || str_contains( $sql, 'perfab_counts' ) || str_contains( $sql, $wpdb->posts ) )
+					&& ! str_contains( $sql, $wpdb->options );
+				$is_read ? ++$reads : ++$others;
+				return $sql;
+			}
+		);
+		$this->assertTrue( Jobs::check() );
+		// SPEC §10: three reads, no test changes, so only the run's own bookkeeping (at most 7).
+		$this->assertSame( 3, $reads );
+		$this->assertLessThanOrEqual( 7, $others );
+	}
+
 	public function test_a_check_that_completes_all_100_tests_stays_in_budget() {
 		global $wpdb;
 		for ( $i = 0; $i < 100; $i++ ) {
