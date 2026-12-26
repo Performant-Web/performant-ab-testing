@@ -191,6 +191,14 @@ class StatsTest extends WP_UnitTestCase {
 		$this->assertSame( 2501, Stats::planned_b( 2501, 50 ) );
 	}
 
+	public function test_rate_40_lift_100_share_30_gives_234_and_101(): void {
+		// Raw value 30.053333 is below 100 only after the third term: ceil( 100 × 70 ÷ 30 ) = 234 decides.
+		$planned = Stats::planned( 400, 100, 30 );
+
+		$this->assertSame( 234, $planned );
+		$this->assertSame( 101, Stats::planned_b( $planned, 30 ) );
+	}
+
 	public function test_srm_and_result_with_a_share(): void {
 		$this->assertEqualsWithDelta( 0.010, Stats::srm( 3000, 1290, 30 ), 0.0005 );
 		$this->assertNotSame( 'srm', Stats::result( 'complete', 3000, 300, 1290, 129, 30 ) );
