@@ -181,4 +181,28 @@ class StatsTest extends WP_UnitTestCase {
 			'already past the planned sample is 0' => array( 2501, 2600, 2.0, 0 ),
 		);
 	}
+
+	public function test_planned_and_planned_b_with_a_share(): void {
+		$this->assertSame( 4331, Stats::planned( 100, 25, 30 ) );
+		$this->assertSame( 1857, Stats::planned_b( 4331, 30 ) );
+		$this->assertSame( 1717, Stats::planned( 100, 25, 70 ) );
+		$this->assertSame( 4007, Stats::planned_b( 1717, 70 ) );
+		$this->assertSame( 2501, Stats::planned( 100, 25, 50 ) );
+		$this->assertSame( 2501, Stats::planned_b( 2501, 50 ) );
+	}
+
+	public function test_srm_and_result_with_a_share(): void {
+		$this->assertEqualsWithDelta( 0.010, Stats::srm( 3000, 1290, 30 ), 0.0005 );
+		$this->assertNotSame( 'srm', Stats::result( 'complete', 3000, 300, 1290, 129, 30 ) );
+		$this->assertEqualsWithDelta( 48.837, Stats::srm( 2800, 1500, 30 ), 0.0005 );
+		$this->assertSame( 'srm', Stats::result( 'complete', 2800, 280, 1500, 150, 30 ) );
+		$this->assertEqualsWithDelta( 16.865, Stats::srm( 2800, 2501, 50 ), 0.0005 );
+	}
+
+	public function test_estimate_for_takes_the_slower_version(): void {
+		$this->assertSame( 29, Stats::estimate_for( 4331, 1857, 1240, 480, 10.0 ) );
+		$this->assertSame( 11, Stats::estimate_for( 2501, 2501, 1240, 1198, 10.0 ) );
+		$this->assertNull( Stats::estimate_for( 4331, 1857, 1240, 480, 0.5 ) );
+		$this->assertNull( Stats::estimate_for( 4331, 1857, 1240, 0, 10.0 ) );
+	}
 }
