@@ -32,19 +32,49 @@ final class Stats {
 	 *
 	 * @param int $baseline_tenths The conversion rate now, in tenths of a percent (1 to 900).
 	 * @param int $lift            The smallest lift worth finding, in percent (1 to 500).
+	 * @param int $split           B's share of traffic, in percent; at 50 the result is as in v0.1.
 	 * @return int|null The planned views per version, or null when p2 is 100% or more.
 	 */
-	public static function planned( int $baseline_tenths, int $lift ): ?int {
-		$p1 = $baseline_tenths / 1000;
-		$p2 = $p1 * ( 1 + $lift / 100 );
+	public static function planned( int $baseline_tenths, int $lift, int $split = 50 ): ?int {
+		$split = self::clamp_split( $split );
+		$p1    = $baseline_tenths / 1000;
+		$p2    = $p1 * ( 1 + $lift / 100 );
 		if ( $p2 >= 1 ) {
 			return null;
 		}
 
-		$variance = $p1 * ( 1 - $p1 ) + $p2 * ( 1 - $p2 );
+		// k = r / (1 - r) is B's share of traffic over A's; at 50 it is 1.
+		$k        = $split / ( 100 - $split );
+		$variance = $p1 * ( 1 - $p1 ) + $p2 * ( 1 - $p2 ) / $k;
 		$raw      = self::SAMPLE_FACTOR * $variance / ( ( $p2 - $p1 ) ** 2 );
 
-		return max( self::SAMPLE_FLOOR, (int) ceil( round( $raw, 6 ) ) );
+		// B must also reach the floor, which for a small share needs more of A.
+		$floor_a = intdiv( 100 * ( 100 - $split ) + $split - 1, $split );
+
+		return max( (int) ceil( round( $raw, 6 ) ), self::SAMPLE_FLOOR, $floor_a );
+	}
+
+	/**
+	 * B's planned views, worked out from A's and the share B gets (SPEC F9).
+	 *
+	 * @param int $planned A's planned views.
+	 * @param int $split   B's share of traffic, in percent.
+	 * @return int B's planned views; equal to $planned at 50.
+	 */
+	public static function planned_b( int $planned, int $split ): int {
+		$split = self::clamp_split( $split );
+
+		return intdiv( $planned * $split + ( 100 - $split ) - 1, 100 - $split );
+	}
+
+	/**
+	 * Keeps a share inside 1 to 99, so no division by zero is possible.
+	 *
+	 * @param int $split B's share, in percent.
+	 * @return int The share, 1 to 99.
+	 */
+	private static function clamp_split( int $split ): int {
+		return max( 1, min( 99, $split ) );
 	}
 
 	/**
@@ -78,17 +108,22 @@ final class Stats {
 	/**
 	 * The uneven-traffic statistic of SPEC F6: a chi-square of the two view counts against an even split.
 	 *
-	 * @param int $na Views of A.
-	 * @param int $nb Views of B.
+	 * @param int $na    Views of A.
+	 * @param int $nb    Views of B.
+	 * @param int $split B's share of traffic, in percent.
 	 * @return float 0.0 when no views have been counted.
 	 */
-	public static function srm( int $na, int $nb ): float {
+	public static function srm( int $na, int $nb, int $split = 50 ): float {
 		$total = $na + $nb;
 		if ( 0 === $total ) {
 			return 0.0;
 		}
 
-		return ( ( $na - $nb ) ** 2 ) / (float) $total;
+		$split = self::clamp_split( $split );
+		$ea    = $total * ( 100 - $split ) / 100;
+		$eb    = $total * $split / 100;
+
+		return ( ( $na - $ea ) ** 2 ) / $ea + ( ( $nb - $eb ) ** 2 ) / $eb;
 	}
 
 	/**
@@ -102,14 +137,15 @@ final class Stats {
 	 * @param int    $xa     Conversions of A.
 	 * @param int    $nb     Views of B.
 	 * @param int    $xb     Conversions of B.
+	 * @param int    $split  B's share of traffic, in percent.
 	 * @return string One of the F6 slugs: early, srm, too_few, b_better, a_better, no_difference.
 	 */
-	public static function result( string $status, int $na, int $xa, int $nb, int $xb ): string {
+	public static function result( string $status, int $na, int $xa, int $nb, int $xb, int $split = 50 ): string {
 		if ( in_array( $status, array( 'stopped', 'expired' ), true ) ) {
 			return 'early';
 		}
 
-		if ( self::srm( $na, $nb ) > 10.828 ) {
+		if ( self::srm( $na, $nb, $split ) > 10.828 ) {
 			return 'srm';
 		}
 
@@ -154,5 +190,33 @@ final class Stats {
 		$per_day = $m / $days;
 
 		return (int) ceil( round( ( $planned - $m ) / $per_day, 6 ) );
+	}
+
+	/**
+	 * Days still needed when the two versions have different planned samples (SPEC F9).
+	 *
+	 * Each version is projected at its own pace; the later of the two decides. Null before a day
+	 * has passed or while a version has no views.
+	 *
+	 * @param int   $planned   A's planned views.
+	 * @param int   $planned_b B's planned views.
+	 * @param int   $na        Views of A.
+	 * @param int   $nb        Views of B.
+	 * @param float $days      Days since the test started.
+	 * @return int|null Whole days, 0 once both are reached.
+	 */
+	public static function estimate_for( int $planned, int $planned_b, int $na, int $nb, float $days ): ?int {
+		if ( $days < 1 || $na <= 0 || $nb <= 0 ) {
+			return null;
+		}
+
+		$most = 0;
+		foreach ( array( array( $planned, $na ), array( $planned_b, $nb ) ) as list( $needed, $views ) ) {
+			if ( $views < $needed ) {
+				$most = max( $most, (int) ceil( round( ( $needed - $views ) / ( $views / $days ), 6 ) ) );
+			}
+		}
+
+		return $most;
 	}
 }
