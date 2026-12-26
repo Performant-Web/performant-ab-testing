@@ -441,7 +441,7 @@ Same rules as §8: each flow names its code, what starts it, its empty, error an
 
 *States.* Empty: the field shows 50. Error: the text above, shown beside the field and in the 400 answer of `POST` and `PUT /tests`. Permission: as F1, `manage_options` only. `GET /tests/<id>` and `wp performant-ab get <id>` print `split`; `list` does not change.
 - [ ] Given a rate of 10, a lift of 25 and a share of 30, when the test is saved, then `split` is 30, `planned` is 4,331 and the editor says B needs 1,857 (raw 4,330.293333). Given a share of 70, then 1,717 and 4,007. Given a share of 50, then `planned` is 2,501, as in F1.
-- [ ] Given a rate of 40, a lift of 100 and a share of 30, then `planned` is 233 and B needs 100 (the raw value is 30.053333; the floor of 100 for B decides).
+- [ ] Given a rate of 40, a lift of 100 and a share of 30, then `planned` is 234 and B needs 101 (the raw value is 30.053333, so `ceil` gives 31; the third term, `ceil( 100 × 70 ÷ 30 ) = 234`, decides for A, and `planned_b = ceil( 234 × 30 ÷ 70 ) = ceil( 100.29 ) = 101`).
 - [ ] Given a share of 9, of 91, of 50.5 or of "abc", then nothing is saved and "Enter a share between 10 and 90." is shown. Given no share sent to `POST /tests`, then `split` is 50.
 - [ ] Given a running test with a share of 30 and the standard draw list, when the tested page is replayed 200 times, then `view_b` is 60 and `view_a` is 140 (the list is extended with 140 values below 0.7 and 60 at or above), the inline script's settings hold `"s":30`, and nothing else of the page's HTML changed from a share of 50 but that value.
 - [ ] Given a share of 50, then the settings hold `"s":50` and the draw below 0.5 is A, a draw of 0.5 is B.
