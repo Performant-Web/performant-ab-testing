@@ -54,7 +54,7 @@ class LifecycleTest extends WP_UnitTestCase {
 
 		$cols = $wpdb->get_col( 'SHOW COLUMNS FROM `' . Lifecycle::tests_table() . '`' ); // phpcs:ignore WordPress.DB
 		$this->assertSame(
-			array( 'id', 'name', 'post_id', 'goal', 'goal_target', 'baseline', 'lift', 'planned', 'status', 'shown', 'result', 'started', 'ended', 'created', 'modified' ),
+			array( 'id', 'name', 'post_id', 'goal', 'goal_target', 'baseline', 'lift', 'planned', 'split', 'status', 'shown', 'result', 'started', 'ended', 'created', 'modified' ),
 			$cols
 		);
 		$keys = $wpdb->get_results( 'SHOW INDEX FROM `' . Lifecycle::tests_table() . '`', ARRAY_A ); // phpcs:ignore WordPress.DB
@@ -64,10 +64,22 @@ class LifecycleTest extends WP_UnitTestCase {
 		$keys = $wpdb->get_results( 'SHOW INDEX FROM `' . Lifecycle::counts_table() . '`', ARRAY_A ); // phpcs:ignore WordPress.DB
 		$this->assertSame( array( 'PRIMARY:test_id', 'PRIMARY:metric' ), array_map( static fn( $k ) => $k['Key_name'] . ':' . $k['Column_name'], $keys ) );
 
-		$this->assertSame( 1, (int) get_option( 'perfab_db_version' ) );
+		$this->assertSame( Lifecycle::DB_VERSION, (int) get_option( 'perfab_db_version' ) );
 		$this->assertSame( '', get_option( 'perfab_pages' ) );
 		$this->assertTrue( $this->autoloaded( 'perfab_db_version' ) );
 		$this->assertTrue( $this->autoloaded( 'perfab_pages' ) );
+	}
+
+	public function test_a_fresh_install_has_split_with_default_50() {
+		global $wpdb;
+		Lifecycle::install();
+		$split = $wpdb->get_row( 'SHOW COLUMNS FROM `' . Lifecycle::tests_table() . "` LIKE 'split'", ARRAY_A ); // phpcs:ignore WordPress.DB
+		$this->assertSame( '50', $split['Default'] );
+		$this->assertSame( 'NO', $split['Null'] );
+		$this->assertStringStartsWith( 'tinyint', $split['Type'] );
+		$this->assertStringEndsWith( 'unsigned', $split['Type'] );
+		$this->assertSame( 2, Lifecycle::DB_VERSION );
+		$this->assertSame( 2, (int) get_option( 'perfab_db_version' ) );
 	}
 
 	public function test_activate_twice_rebuilds_the_map_from_the_table() {
@@ -75,7 +87,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		update_option( 'perfab_pages', '7:1:da' );
 		Lifecycle::activate();
 		$this->assertSame( '', get_option( 'perfab_pages' ) );
-		$this->assertSame( 1, (int) get_option( 'perfab_db_version' ) );
+		$this->assertSame( Lifecycle::DB_VERSION, (int) get_option( 'perfab_db_version' ) );
 	}
 
 	public function test_table_failure_is_recorded_and_ensure_recovers() {
@@ -93,7 +105,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::ensure();
 		$this->assertTrue( $this->exists( Lifecycle::tests_table() ) );
 		$this->assertArrayNotHasKey( 'table_error', (array) get_option( 'perfab_state' ) );
-		$this->assertSame( 1, (int) get_option( 'perfab_db_version' ) );
+		$this->assertSame( Lifecycle::DB_VERSION, (int) get_option( 'perfab_db_version' ) );
 	}
 
 	public function test_ensure_on_installed_site_runs_no_query() {
