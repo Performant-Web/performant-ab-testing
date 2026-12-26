@@ -192,6 +192,7 @@ class ReportTest extends WP_UnitTestCase {
 	public function test_a_share_of_30_with_no_view_of_b_yet(): void {
 		$id  = $this->make( 'running', 2 * DAY_IN_SECONDS, array( 'view_a' => 40 ), array(), array( 'split' => '30' ) );
 		$out = $this->output( $id );
+		$this->assertStringContainsString( 'A 40 · B 0 of 4,331 and 1,857', $out );
 		$this->assertStringContainsString( 'No page view has been counted yet.', $out );
 	}
 
