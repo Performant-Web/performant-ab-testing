@@ -398,13 +398,7 @@ final class Screen {
 		if ( 'draft' === $test['status'] ) {
 			return '—';
 		}
-		return sprintf(
-			/* translators: 1: views of A, 2: views of B, 3: the planned sample for each. */
-			__( 'A %1$s · B %2$s of %3$s', 'performant-ab-testing' ),
-			number_format_i18n( $counts['view_a'] ),
-			number_format_i18n( $counts['view_b'] ),
-			number_format_i18n( (int) $test['planned'] )
-		);
+		return Report::progress( $test, $counts );
 	}
 
 	/**

@@ -58,7 +58,7 @@ class ScreenTest extends WP_UnitTestCase {
 		}
 	}
 
-	private function make( int $post_id = 0, string $name = 'Test' ): int {
+	private function make( int $post_id = 0, string $name = 'Test', string $split = '' ): int {
 		$post_id = $post_id ? $post_id : self::factory()->post->create( array( 'post_type' => 'page' ) );
 		$id      = Tests::create(
 			array(
@@ -68,6 +68,7 @@ class ScreenTest extends WP_UnitTestCase {
 				'goal_target' => '',
 				'rate'        => '10',
 				'lift'        => '25',
+				'split'       => $split,
 			)
 		);
 		$this->assertIsInt( $id );
@@ -167,6 +168,15 @@ class ScreenTest extends WP_UnitTestCase {
 		$out = $this->output();
 		$this->assertStringContainsString( 'A 1,240 · B 1,198 of 2,501', $out );
 		$this->assertStringNotContainsString( '%', $out );
+	}
+
+	public function test_progress_for_a_share_of_30_shows_both_planned_samples(): void {
+		$id = $this->make( 0, 'Test', '30' );
+		Tests::update_status( $id, 'draft', 'running' );
+		global $wpdb;
+		$table = Lifecycle::counts_table();
+		$wpdb->query( $wpdb->prepare( "INSERT INTO `{$table}` (test_id, metric, n) VALUES (%d, 'view_a', 1240), (%d, 'view_b', 480)", $id, $id ) ); // phpcs:ignore WordPress.DB
+		$this->assertStringContainsString( 'A 1,240 · B 480 of 4,331 and 1,857', $this->output() );
 	}
 
 	public function test_opening_the_screen_creates_the_tables(): void {

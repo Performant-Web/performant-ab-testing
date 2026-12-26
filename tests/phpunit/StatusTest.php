@@ -207,6 +207,18 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'green', '1 test running.' ), array( $green_and_grey['colour'], $green_and_grey['text'] ) );
 	}
 
+	public function test_a_share_of_30_uses_its_own_expected_split_and_estimate(): void {
+		$row            = $this->test_row( 1, 'running', 10 * 24 * 60 );
+		$row['split']   = 30;
+		$row['planned'] = 4331;
+		$even           = $this->header( array( array( $row, $this->counts( self::c( view_a: 3000, view_b: 1290 ) ) ) ) );
+		$this->assertStringNotContainsString( 'not getting equal traffic', $even['text'] );
+		$uneven = $this->header( array( array( $row, $this->counts( self::c( view_a: 2800, view_b: 1500 ) ) ) ) );
+		$this->assertStringContainsString( 'not getting equal traffic', $uneven['text'] );
+		$slow = $this->header( array( array( $row, $this->counts( self::c( view_a: 100, view_b: 40 ) ) ) ), array(), 100 );
+		$this->assertStringContainsString( 'At this pace "Test 1" needs about', $slow['text'] );
+	}
+
 	public function test_late_needs_more_than_five_percent(): void {
 		$low = $this->header( array( array( $this->test_row( 1 ), $this->counts( self::c( late: 30, view_a: 600, view_b: 600 ) ) ) ) );
 		$this->assertSame( 'green', $low['colour'] );
