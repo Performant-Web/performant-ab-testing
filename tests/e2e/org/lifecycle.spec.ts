@@ -71,7 +71,7 @@ test.describe( 'Org pain suite: lifecycle', () => {
 		).toEqual( [ 'option:perfab_events', 'option:perfab_keep_data', 'table:perfab_counts', 'table:perfab_tests' ] );
 
 		await setPluginStatus( requestUtils, 'active' );
-		expect( wpCli( 'option get perfab_db_version' ).trim(), 'schema version after reinstall' ).toBe( '1' );
+		expect( wpCli( 'option get perfab_db_version' ).trim(), 'schema version after reinstall (2 since #138)' ).toBe( '2' );
 		expect( wpCli( 'option get perfab_pages' ), 'map rebuilt from the kept table (SPEC §14)' ).toContain( `${ created.id }:${ testId }:` );
 
 		// Clean up: Keep data off, then uninstall again, so nothing is left for the next run.
