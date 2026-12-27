@@ -393,6 +393,8 @@ check_plugin_check() {
 # The built inline script is the build of its source, as the build script makes
 # it. The build script's own command runs into build/ without its copy over
 # assets/, and the result is compared with the committed file (factory#292, #107).
+# The build is path-independent because of webpack.config.js (moduleIds 'natural');
+# change one and the other must be re-checked together.
 # A missing wp-scripts fails: the check can't be skipped.
 check_built_script() {
 	if ! in_stack 'test -x node_modules/.bin/wp-scripts' >/dev/null 2>&1; then
