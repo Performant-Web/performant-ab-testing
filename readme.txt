@@ -54,7 +54,7 @@ Yes. Set "Share of page views that see B, in percent" when you create the test, 
 
 = What happens when I deactivate or delete the plugin? =
 
-Before you deactivate or delete the plugin, remove class-marked versions from your pages: without the plugin, both versions show. Blocks fall back to version A. Deactivating keeps your tests, which resume when the plugin is activated again. Deleting it removes the tests and counts, unless you tick "Keep data when the plugin is deleted".
+Before you deactivate or delete the plugin, remove class-marked versions from your pages: without the plugin, both versions show. A page with a block shows version A, because the block saves version B as hidden. Deactivating keeps your tests, which resume when the plugin is activated again; nothing is counted while it is off. Deleting it removes the tests and counts, unless you tick "Keep data when the plugin is deleted".
 
 = No page view of "<name>" has been counted since it started. =
 
@@ -107,6 +107,7 @@ Actions:
 
 * `perfab_page_changed( int $post_id )`: fired when the plugin changes what a page prints. Clear your own cache for that page here.
 * `perfab_test_finished( int $test_id, string $status, string $result )`: fired when a test ends.
+* `perfab_loaded()`: fired once the plugin has booted.
 
 WP-CLI commands (`wp performant-ab`):
 
@@ -123,3 +124,6 @@ Exit codes: 0 when the command did what it was asked. 1 when the plugin refused 
 * First release.
 * Choose the share of page views that see B (10 to 90 percent).
 * Scroll depth and time on the page as goals.
+* Warnings on the plugin's screen when a page cache, a CDN or an optimisation plugin gets in the way.
+* Copy diagnostics on the plugin's screen, and the same facts in Site Health → Info.
+* WP-CLI commands (`wp performant-ab`) to list, show, start, end, reset and delete tests, and to run the check.
