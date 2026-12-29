@@ -190,12 +190,15 @@ test.describe( 'Accuracy of what the screens say', () => {
 			await page.goto( OUR_SCREEN as string );
 			await expect( page.locator( '.perfab-status-green' ) ).toContainText( '1 test running.' );
 
-			// Opening the screen runs the check (F5): with both counts at 2,501 or more the test would complete, so the sample is raised.
+			// Opening the screen runs the F5 check. With both counts at 2,501 or more and planned 2,501 the test would complete,
+			// so the sample is 5,000 here (SPEC F5 completes at view_a ≥ planned and view_b ≥ planned_b).
 			setCounts( id, { view_a: 2800, conv_a: 130, view_b: 2501, conv_b: 150 } );
 			setPlan( id, 5000, 864000 );
 			const raw = readRaw( id );
 			expect( srmOf( raw.counts, raw.split ).toFixed( 3 ) ).toBe( '16.865' );
 			await page.goto( OUR_SCREEN as string );
+			// A completed test shows no uneven-traffic line, so confirm the test is still running before the amber check.
+			expect( readRaw( id ).status ).toBe( 'running' );
 			await expect( page.locator( '.perfab-status-amber' ) ).toContainText(
 				`are not getting equal traffic (A: ${ fmt( raw.counts.view_a ) }, B: ${ fmt( raw.counts.view_b ) })`
 			);
