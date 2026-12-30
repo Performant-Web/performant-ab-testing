@@ -1,4 +1,5 @@
 === Performant AB Testing ===
+Contributors: performantweb
 Tags: ab testing, split testing, a/b test, conversion rate, page cache
 Requires at least: 6.8
 Tested up to: 7.2
