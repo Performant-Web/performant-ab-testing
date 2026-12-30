@@ -55,9 +55,11 @@ test.describe( 'Nothing is kept in the browser', () => {
 		const page = await context.newPage();
 		await fixedDraws( page, STANDARD_DRAWS );
 		let requests = 0;
+		const seen: string[] = [];
 		page.on( 'request', ( r ) => {
 			if ( r.url().includes( 'performant-ab/v1/count' ) ) {
 				requests++;
+				seen.push( `${ requests }:${ r.postData() }` );
 			}
 		} );
 		for ( let i = 0; i < 200; i++ ) {
@@ -67,8 +69,13 @@ test.describe( 'Nothing is kept in the browser', () => {
 			await page.evaluate( () => new Promise( ( r ) => requestAnimationFrame( () => requestAnimationFrame( r ) ) ) );
 			await page.evaluate( () => window.scrollTo( 0, 2200 ) );
 			await settled( page );
-			expect( requests - before ).toBeLessThanOrEqual( 2 );
+			// A beacon's request event can reach us after the next page view has begun, and then it is
+			// counted against that one. Wait until this page view's own two are in before the next.
+			await expect.poll( () => requests - before, { message: seen.slice( -6 ).join( ' | ' ) } ).toBeGreaterThanOrEqual( 2 );
+			expect( requests - before, seen.slice( -6 ).join( ' | ' ) ).toBeLessThanOrEqual( 2 );
 		}
+		await settled( page );
+		expect( requests, 'the view and the one conv of each page view, nothing more' ).toBe( 400 );
 		const kept = await page.evaluate( async () => ( {
 			cookie: document.cookie,
 			local: localStorage.length,
